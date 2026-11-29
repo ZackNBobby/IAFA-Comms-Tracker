@@ -262,7 +262,7 @@ button,input,select{font-family:inherit;}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
-import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-auth.js";
 
 const FB={apiKey:"AIzaSyB1rNNjgnpI6p6xYFxdXCD-k8sdq2SHoBw",authDomain:"zack-comms-tracker-iafa.firebaseapp.com",projectId:"zack-comms-tracker-iafa",storageBucket:"zack-comms-tracker-iafa.firebasestorage.app",messagingSenderId:"889861149236",appId:"1:889861149236:web:8488f5336ab9d2475bb061"};
@@ -274,6 +274,7 @@ setPersistence(auth,browserLocalPersistence);
 const COLL="sales", COLL_FWD="fwd_sales", COLL_SINGLIFE="singlife_sales";
 const COLL_GI="gi_sales";
 const COLL_PIPELINE="pipeline";
+const COLL_SETTINGS="settings";
 
 // ── FWD Future First commission table ──
 const FWD_RATES={
@@ -459,6 +460,61 @@ let pipForm={client:"",stage:"hot",lastMeeting:"",notes:"",targetQ:"",pols:[{pro
 let pipClosePols={};
 let pipFollowNote="";
 let campTab="ignite";
+// ── YEARLY SETTINGS (MDRT target + campaigns, editable per year via ⚙️) ──
+let ySettings=(()=>{try{return JSON.parse(localStorage.getItem("ys_cache")||"{}");}catch(e){return{};}})();
+function ysDefaults(yr){return{mdrt:75800,ignite:{name:"Ignite "+yr,dest:"Hangzhou, China 🇨🇳",startM:0,endM:4,target:30000},trail:{name:"Trailblazer "+(yr+1),dest:"South Africa 🇿🇦",t1:75000,t2:150000}};}
+function getYS(yr){const d=ysDefaults(yr),s=ySettings[yr]||{};return{mdrt:+s.mdrt||d.mdrt,ignite:{...d.ignite,...(s.ignite||{})},trail:{...d.trail,...(s.trail||{})}};}
+const ysShort=d=>String(d||"").replace(/[\u{1F1E6}-\u{1F1FF}]/gu,"").split(",")[0].trim();
+const ysM=n=>"$"+$c(Math.round(n));
+const ysRange=(a,b,y)=>MTHS_S[a]+" – "+MTHS_S[b]+" "+y;
+function ysGear(inline){
+  const b="<button onclick='openYS()' title='Settings for "+selYear+"' style='background:rgba(15,23,42,0.7);border:1px solid #334155;color:#cbd5e1;border-radius:10px;padding:6px 10px;font-size:13px;cursor:pointer;'>⚙️"+(inline?" Settings":"")+"</button>";
+  return inline?"<div style='display:flex;justify-content:flex-end;margin-bottom:8px;'>"+b+"</div>":"<div style='position:absolute;right:12px;top:12px;'>"+b+"</div>";
+}
+function ysNote(){return ySettings[selYear]?"":"<div style='font-size:11px;color:#f59e0b;margin-top:6px;'>Using default numbers for "+selYear+" · tap ⚙️ to set this year's targets</div>";}
+let ysEditYear=null;
+function ysModalHtml(yr){
+  const Y=getYS(yr),inp="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:9px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:14px;";
+  const lb="font-size:11px;color:#94a3b8;margin:8px 0 3px;",sec="font-size:13px;font-weight:700;margin:16px 0 2px;";
+  const monthSel=(id,v)=>"<select id='"+id+"' style='"+inp+"'>"+MTHS.map((m,i)=>"<option value='"+i+"'"+(i===v?" selected":"")+">"+m+"</option>").join("")+"</select>";
+  const years=[];for(let y=new Date().getFullYear()+2;y>=2024;y--)years.push(y);
+  return "<div style='display:flex;justify-content:space-between;align-items:center;'><div style='font-size:16px;font-weight:800;color:#e2e8f0;'>⚙️ Yearly settings</div><button onclick='ysClose()' style='background:none;border:none;color:#94a3b8;font-size:20px;cursor:pointer;'>✕</button></div>"
+  +"<div style='"+lb+"'>Year</div><select id='ysYear' onchange='ysYear(this.value)' style='"+inp+"'>"+years.map(y=>"<option value='"+y+"'"+(y===yr?" selected":"")+">"+y+"</option>").join("")+"</select>"
+  +"<div style='"+sec+"color:#f59e0b;'>🏆 MDRT</div><div style='"+lb+"'>MDRT target ($) · COT is 3× and TOT is 6× this</div><input id='ysMdrt' type='number' inputmode='decimal' value='"+Y.mdrt+"' style='"+inp+"'>"
+  +"<div style='"+sec+"color:#fb923c;'>🔥 Campaign 1 (short trip)</div><div style='"+lb+"'>Name</div><input id='ysIgName' value=\""+esc(Y.ignite.name)+"\" style='"+inp+"'>"
+  +"<div style='"+lb+"'>Destination</div><input id='ysIgDest' value=\""+esc(Y.ignite.dest)+"\" style='"+inp+"'>"
+  +"<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'><div><div style='"+lb+"'>From month</div>"+monthSel("ysIgS",Y.ignite.startM)+"</div><div><div style='"+lb+"'>To month</div>"+monthSel("ysIgE",Y.ignite.endM)+"</div></div>"
+  +"<div style='"+lb+"'>Base commission target ($)</div><input id='ysIgT' type='number' inputmode='decimal' value='"+Y.ignite.target+"' style='"+inp+"'>"
+  +"<div style='"+sec+"color:#34d399;'>🌍 Campaign 2 (full year)</div><div style='"+lb+"'>Name</div><input id='ysTrName' value=\""+esc(Y.trail.name)+"\" style='"+inp+"'>"
+  +"<div style='"+lb+"'>Destination</div><input id='ysTrDest' value=\""+esc(Y.trail.dest)+"\" style='"+inp+"'>"
+  +"<div style='display:grid;grid-template-columns:1fr 1fr;gap:8px;'><div><div style='"+lb+"'>1 ticket target ($)</div><input id='ysT1' type='number' inputmode='decimal' value='"+Y.trail.t1+"' style='"+inp+"'></div><div><div style='"+lb+"'>2 tickets target ($)</div><input id='ysT2' type='number' inputmode='decimal' value='"+Y.trail.t2+"' style='"+inp+"'></div></div>"
+  +"<div style='display:flex;gap:8px;margin-top:18px;'><button onclick='ysClose()' style='flex:1;padding:10px;border-radius:10px;border:1px solid #334155;background:transparent;color:#94a3b8;font-weight:700;cursor:pointer;'>Cancel</button><button onclick='ysSave()' style='flex:2;padding:10px;border-radius:10px;border:none;background:linear-gradient(135deg,#0d9488,#14b8a6);color:#fff;font-weight:800;cursor:pointer;'>Save "+yr+"</button></div>"
+  +"<div style='font-size:10px;color:#475569;margin-top:8px;'>Only saves targets and names. Your sales are never touched.</div>";
+}
+function ysRender(){const m=document.getElementById("ysBox");if(m)m.innerHTML=ysModalHtml(ysEditYear);}
+window.openYS=()=>{
+  ysEditYear=selYear;
+  let o=document.getElementById("ysModal");if(o)o.remove();
+  o=document.createElement("div");o.id="ysModal";
+  o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9999;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:20px 12px;";
+  o.innerHTML="<div id='ysBox' style='width:100%;max-width:440px;background:#0b1620;border:1px solid #334155;border-radius:16px;padding:16px;box-sizing:border-box;'></div>";
+  document.body.appendChild(o);ysRender();
+};
+window.ysClose=()=>{const o=document.getElementById("ysModal");if(o)o.remove();};
+window.ysYear=v=>{ysEditYear=parseInt(v);ysRender();};
+window.ysSave=async()=>{
+  const g=id=>document.getElementById(id).value,n=id=>Math.max(0,parseFloat(g(id))||0),yr=ysEditYear;
+  const obj={mdrt:n("ysMdrt")||75800,ignite:{name:g("ysIgName").trim()||"Ignite "+yr,dest:g("ysIgDest").trim(),startM:parseInt(g("ysIgS")),endM:parseInt(g("ysIgE")),target:n("ysIgT")},trail:{name:g("ysTrName").trim()||"Trailblazer "+(yr+1),dest:g("ysTrDest").trim(),t1:n("ysT1"),t2:n("ysT2")}};
+  if(obj.ignite.endM<obj.ignite.startM){alert("The 'To month' must be after the 'From month'.");return;}
+  ySettings[yr]=obj;
+  try{localStorage.setItem("ys_cache",JSON.stringify(ySettings));}catch(e){}
+  let cloud=true;
+  try{await setDoc(doc(db,COLL_SETTINGS,String(yr)),obj);}catch(e){cloud=false;console.warn("settings save",e.message);}
+  ysClose();renderAll();
+  if(!cloud)alert("Saved on this device only (couldn't reach the cloud). It will not show on your other devices.");
+};
+
+
 let giForm={date:todayStr(),client:"",product:"",category:"gi",policyStartDate:"",premium:""};
 let pols=[newPol()],fDate=todayStr(),fClient="";
 let calOpen=false,calY=new Date().getFullYear(),calM=new Date().getMonth();
@@ -481,6 +537,7 @@ function startListeners(){
   unsubFWD=onSnapshot(collection(db,COLL_FWD),snap=>{fwdSales=[];snap.forEach(d=>fwdSales.push({...d.data(),fid:d.id}));fwdSales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
   unsubSinglife=onSnapshot(collection(db,COLL_SINGLIFE),snap=>{singlifeSales=[];snap.forEach(d=>singlifeSales.push({...d.data(),fid:d.id}));singlifeSales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
   unsubGI=onSnapshot(collection(db,COLL_GI),snap=>{giSales=[];snap.forEach(d=>giSales.push({...d.data(),fid:d.id}));giSales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
+  onSnapshot(collection(db,COLL_SETTINGS),snap=>{const o={};snap.forEach(d=>{o[d.id]=d.data();});ySettings={...ySettings,...o};try{localStorage.setItem("ys_cache",JSON.stringify(ySettings));}catch(e){}renderAll();},err=>console.warn("settings listener:",err.message));
   onSnapshot(collection(db,COLL_PIPELINE),snap=>{pipelineCases=[];snap.forEach(d=>pipelineCases.push({...d.data(),fid:d.id}));pipelineCases.sort((a,b)=>a.createdAt<b.createdAt?1:-1);renderAll();});
 }
 
@@ -1798,41 +1855,44 @@ function renderGI(){
 
 function renderCampaigns(){
   const isIgnite=campTab==="ignite";
+  const _Y=getYS(selYear),igS=_Y.ignite,trS=_Y.trail;
   const subNav=
     "<div style='display:flex;gap:6px;background:linear-gradient(135deg,#0a0f1e,#0f172a);padding:6px;border-radius:16px;margin-bottom:24px;border:1px solid #1e293b;box-shadow:0 4px 24px rgba(0,0,0,0.4);'>"
-    +"<button onclick='setCampTab(\"ignite\")' class='camp-tab-btn"+(isIgnite?" camp-tab-active":"")+"' style='flex:1;padding:12px 8px;border-radius:11px;border:none;cursor:pointer;font-size:13px;font-weight:700;transition:all 0.25s;background:"+(isIgnite?"linear-gradient(135deg,#7c2d12,#c2410c,#ea580c)":"transparent")+";color:"+(isIgnite?"#fff":"#64748b")+";box-shadow:"+(isIgnite?"0 4px 20px rgba(234,88,12,0.5)":"none")+";'>🔥 Ignite 2026</button>"
-    +"<button onclick='setCampTab(\"trail\")' class='camp-tab-btn"+(!isIgnite?" camp-tab-active":"")+"' style='flex:1;padding:12px 8px;border-radius:11px;border:none;cursor:pointer;font-size:13px;font-weight:700;transition:all 0.25s;background:"+(!isIgnite?"linear-gradient(135deg,#064e3b,#065f46,#047857)":"transparent")+";color:"+(!isIgnite?"#fff":"#64748b")+";box-shadow:"+(!isIgnite?"0 4px 20px rgba(16,185,129,0.5)":"none")+";'>🌍 Trailblazer 2027</button>"
+    +"<button onclick='setCampTab(\"ignite\")' class='camp-tab-btn"+(isIgnite?" camp-tab-active":"")+"' style='flex:1;padding:12px 8px;border-radius:11px;border:none;cursor:pointer;font-size:13px;font-weight:700;transition:all 0.25s;background:"+(isIgnite?"linear-gradient(135deg,#7c2d12,#c2410c,#ea580c)":"transparent")+";color:"+(isIgnite?"#fff":"#64748b")+";box-shadow:"+(isIgnite?"0 4px 20px rgba(234,88,12,0.5)":"none")+";'>🔥 "+esc(igS.name)+"</button>"
+    +"<button onclick='setCampTab(\"trail\")' class='camp-tab-btn"+(!isIgnite?" camp-tab-active":"")+"' style='flex:1;padding:12px 8px;border-radius:11px;border:none;cursor:pointer;font-size:13px;font-weight:700;transition:all 0.25s;background:"+(!isIgnite?"linear-gradient(135deg,#064e3b,#065f46,#047857)":"transparent")+";color:"+(!isIgnite?"#fff":"#64748b")+";box-shadow:"+(!isIgnite?"0 4px 20px rgba(16,185,129,0.5)":"none")+";'>🌍 "+esc(trS.name)+"</button>"
     +"</div>";
   const heroGrad=isIgnite
     ?"linear-gradient(135deg,#1a0a00,#2d1200,#3d1a00)"
     :"linear-gradient(135deg,#001a0a,#002d15,#003d1c)";
   const heroBorder=isIgnite?"#c2410c":"#047857";
   const heroGlow=isIgnite?"rgba(234,88,12,0.15)":"rgba(16,185,129,0.15)";
-  const title=isIgnite?"🔥 Ignite 2026":"🌍 Trailblazer 2027";
-  const subtitle=isIgnite?"✈️ Hangzhou, China 🇨🇳 · Jan – May 2026":"✈️ South Africa 🇿🇦 · Jan – Dec 2026";
-  const hero="<div style='background:"+heroGrad+";border-radius:18px;padding:24px 20px 20px;border:1px solid "+heroBorder+";margin-bottom:20px;text-align:center;box-shadow:0 8px 40px "+heroGlow+";'>"
+  const title=isIgnite?"🔥 "+esc(igS.name):"🌍 "+esc(trS.name);
+  const subtitle=isIgnite?"✈️ "+esc(igS.dest)+" · "+ysRange(igS.startM,igS.endM,selYear):"✈️ "+esc(trS.dest)+" · Jan – Dec "+selYear;
+  const hero="<div style='background:"+heroGrad+";border-radius:18px;padding:24px 20px 20px;border:1px solid "+heroBorder+";margin-bottom:20px;text-align:center;position:relative;box-shadow:0 8px 40px "+heroGlow+";'>"+ysGear()
     +"<div style='font-size:28px;font-weight:900;color:#fff;letter-spacing:-0.5px;margin-bottom:4px;'>"+title+"</div>"
-    +"<div style='font-size:13px;color:#94a3b8;'>"+subtitle+"</div>"
+    +"<div style='font-size:13px;color:#94a3b8;'>"+subtitle+"</div>"+ysNote()
     +"</div>";
   return "<div>"+hero+subNav+(isIgnite?renderIgnite():renderTrail())+"</div>";
 }
 
 function renderIgnite(){
-  const ig=sales.filter(s=>{const m=new Date(s.date+"T00:00:00").getMonth();return s.date.startsWith("2026")&&m<=4;});
-  const ic=ig.reduce((a,s)=>a+s.totalComm,0),pct=Math.min(100,(ic/30000)*100);
-  return "<div class='camp-card'><div class='camp-hdr'><div style='font-size:18px;font-weight:800;color:#60a5fa;'>🔥 Ignite 2026</div><div style='font-size:13px;color:#94a3b8;margin-top:2px;'>✈️ Hangzhou, China 🇨🇳 · 📆 Jan – May 2026</div></div><div style='padding:20px;'><div style='font-size:13px;color:#94a3b8;margin-bottom:16px;line-height:1.6;'>Hit <strong style='color:#34d399;'>$30,000</strong> in base commissions between January and May 2026.<br><span style='font-size:12px;color:#64748b;'>Base commissions only — bonuses do not count.</span></div><div class='g2' style='margin-bottom:16px;'><div class='card-dark'><div style='font-size:12px;color:#94a3b8;'>Base Comm (Jan–May)</div><div style='font-size:24px;font-weight:900;color:#34d399;margin-top:4px;'>"+$f(ic)+"</div></div><div class='card-dark'><div style='font-size:12px;color:#94a3b8;'>Still Needed</div><div style='font-size:24px;font-weight:900;color:"+(ic>=30000?"#34d399":"#f87171")+";margin-top:4px;'>"+(ic>=30000?"✅ Qualified!":$f(30000-ic))+"</div></div></div><div style='display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;margin-bottom:4px;'><span>Progress to $30,000</span><span>"+pct.toFixed(1)+"%</span></div><div class='prog-wrap'><div class='prog-bar pb-shimmer' style='width:"+pct+"%'></div></div>"+(ic>=30000?"<div style='background:linear-gradient(135deg,#064e3b,#065f46);border-radius:10px;padding:14px;border:1px solid #059669;text-align:center;margin-top:12px;'><div style='font-size:14px;font-weight:700;color:#34d399;'>🎉 Congratulations! Qualified for Hangzhou!</div></div>":"")+"</div></div>";
+  const IY=getYS(selYear).ignite,IT=IY.target||1;
+  const ig=sales.filter(s=>{const m=new Date(s.date+"T00:00:00").getMonth();return s.date.startsWith(String(selYear))&&m>=IY.startM&&m<=IY.endM;});
+  const ic=ig.reduce((a,s)=>a+s.totalComm,0),pct=Math.min(100,(ic/IT)*100);
+  return "<div class='camp-card'><div class='camp-hdr'><div style='font-size:18px;font-weight:800;color:#60a5fa;'>🔥 "+esc(IY.name)+"</div><div style='font-size:13px;color:#94a3b8;margin-top:2px;'>✈️ "+esc(IY.dest)+" · 📆 "+ysRange(IY.startM,IY.endM,selYear)+"</div></div><div style='padding:20px;'><div style='font-size:13px;color:#94a3b8;margin-bottom:16px;line-height:1.6;'>Hit <strong style='color:#34d399;'>"+ysM(IY.target)+"</strong> in base commissions between "+MTHS[IY.startM]+" and "+MTHS[IY.endM]+" "+selYear+".<br><span style='font-size:12px;color:#64748b;'>Base commissions only — bonuses do not count.</span></div><div class='g2' style='margin-bottom:16px;'><div class='card-dark'><div style='font-size:12px;color:#94a3b8;'>Base Comm ("+MTHS_S[IY.startM]+"–"+MTHS_S[IY.endM]+")</div><div style='font-size:24px;font-weight:900;color:#34d399;margin-top:4px;'>"+$f(ic)+"</div></div><div class='card-dark'><div style='font-size:12px;color:#94a3b8;'>Still Needed</div><div style='font-size:24px;font-weight:900;color:"+(ic>=IT?"#34d399":"#f87171")+";margin-top:4px;'>"+(ic>=IT?"✅ Qualified!":$f(IT-ic))+"</div></div></div><div style='display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;margin-bottom:4px;'><span>Progress to "+ysM(IY.target)+"</span><span>"+pct.toFixed(1)+"%</span></div><div class='prog-wrap'><div class='prog-bar pb-shimmer' style='width:"+pct+"%'></div></div>"+(ic>=IT?"<div style='background:linear-gradient(135deg,#064e3b,#065f46);border-radius:10px;padding:14px;border:1px solid #059669;text-align:center;margin-top:12px;'><div style='font-size:14px;font-weight:700;color:#34d399;'>🎉 Congratulations! Qualified for "+esc(ysShort(IY.dest))+"!</div></div>":"")+"</div></div>";
 }
 
 function renderTrail(){
-  const tr=sales.filter(s=>s.date.startsWith("2026")),tc=tr.reduce((a,s)=>a+s.totalComm,0);
-  const tiers=[{target:75000,label:"1 Ticket 🎫",color:"#f59e0b"},{target:150000,label:"2 Tickets 🎫🎫",color:"#a78bfa"}];
-  return "<div class='camp-card'><div class='camp-hdr'><div style='font-size:18px;font-weight:800;color:#60a5fa;'>🌍 Trailblazer 2027</div><div style='font-size:13px;color:#94a3b8;margin-top:2px;'>✈️ South Africa 🇿🇦 · 📆 Jan – Dec 2026</div></div><div style='padding:20px;'><div style='font-size:13px;color:#94a3b8;margin-bottom:16px;line-height:1.6;'>Earn your way to South Africa based on full-year 2026 base commissions.<br><span style='font-size:12px;color:#64748b;'>Base commissions only — bonuses do not count.</span></div>"
-  +tiers.map(tier=>{const q=tc>=tier.target,p=Math.min(100,(tc/tier.target)*100);return "<div style='background:#0f172a;border-radius:12px;padding:16px;border:1px solid "+(q?"#059669":"#334155")+";margin-bottom:14px;'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'><div style='font-size:14px;font-weight:700;color:"+tier.color+";'>South Africa "+tier.label+"</div><div style='font-size:12px;font-weight:700;background:"+(q?"#064e3b":"#1e293b")+";color:"+(q?"#34d399":"#64748b")+";padding:3px 10px;border-radius:6px;border:1px solid "+(q?"#059669":"#334155")+";'>"+(q?"✅ Qualified":"Not Yet")+"</div></div><div class='g2' style='margin-bottom:10px;'><div><div style='font-size:11px;color:#64748b;'>Target</div><div style='font-size:16px;font-weight:700;'>"+$f(tier.target)+"</div></div><div><div style='font-size:11px;color:#64748b;'>"+(q?"Exceeded by":"Still Needed")+"</div><div style='font-size:16px;font-weight:700;color:"+(q?"#34d399":"#f87171")+";'>"+(q?$f(tc-tier.target):$f(tier.target-tc))+"</div></div></div><div class='prog-wrap'><div class='prog-bar "+(tier.color==="#f59e0b"?"pb-river":"pb-aurora")+"' style='width:"+p+"%'></div></div></div>";}).join("")
-  +"<div class='card-dark'><div style='font-size:12px;color:#94a3b8;margin-bottom:4px;'>Total Base Comm (Full Year 2026)</div><div style='font-size:28px;font-weight:900;color:#60a5fa;'>"+$f(tc)+"</div></div></div></div>";
+  const TY=getYS(selYear).trail;
+  const tr=sales.filter(s=>s.date.startsWith(String(selYear))),tc=tr.reduce((a,s)=>a+s.totalComm,0);
+  const tiers=[{target:TY.t1,label:"1 Ticket 🎫",color:"#f59e0b"},{target:TY.t2,label:"2 Tickets 🎫🎫",color:"#a78bfa"}];
+  return "<div class='camp-card'><div class='camp-hdr'><div style='font-size:18px;font-weight:800;color:#60a5fa;'>🌍 "+esc(TY.name)+"</div><div style='font-size:13px;color:#94a3b8;margin-top:2px;'>✈️ "+esc(TY.dest)+" · 📆 Jan – Dec "+selYear+"</div></div><div style='padding:20px;'><div style='font-size:13px;color:#94a3b8;margin-bottom:16px;line-height:1.6;'>Earn your way to "+esc(ysShort(TY.dest))+" based on full-year "+selYear+" base commissions.<br><span style='font-size:12px;color:#64748b;'>Base commissions only — bonuses do not count.</span></div>"
+  +tiers.map(tier=>{const q=tc>=tier.target,p=Math.min(100,(tc/tier.target)*100);return "<div style='background:#0f172a;border-radius:12px;padding:16px;border:1px solid "+(q?"#059669":"#334155")+";margin-bottom:14px;'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;'><div style='font-size:14px;font-weight:700;color:"+tier.color+";'>"+esc(ysShort(TY.dest))+" "+tier.label+"</div><div style='font-size:12px;font-weight:700;background:"+(q?"#064e3b":"#1e293b")+";color:"+(q?"#34d399":"#64748b")+";padding:3px 10px;border-radius:6px;border:1px solid "+(q?"#059669":"#334155")+";'>"+(q?"✅ Qualified":"Not Yet")+"</div></div><div class='g2' style='margin-bottom:10px;'><div><div style='font-size:11px;color:#64748b;'>Target</div><div style='font-size:16px;font-weight:700;'>"+$f(tier.target)+"</div></div><div><div style='font-size:11px;color:#64748b;'>"+(q?"Exceeded by":"Still Needed")+"</div><div style='font-size:16px;font-weight:700;color:"+(q?"#34d399":"#f87171")+";'>"+(q?$f(tc-tier.target):$f(tier.target-tc))+"</div></div></div><div class='prog-wrap'><div class='prog-bar "+(tier.color==="#f59e0b"?"pb-river":"pb-aurora")+"' style='width:"+p+"%'></div></div></div>";}).join("")
+  +"<div class='card-dark'><div style='font-size:12px;color:#94a3b8;margin-bottom:4px;'>Total Base Comm (Full Year "+selYear+")</div><div style='font-size:28px;font-weight:900;color:#60a5fa;'>"+$f(tc)+"</div></div></div></div>";
 }
 
 function renderMDRT(){
-  const MDRT_T=75800,COT_T=MDRT_T*3,TOT_T=COT_T*2;
+  const MDRT_T=getYS(selYear).mdrt,COT_T=MDRT_T*3,TOT_T=COT_T*2;
   const{totalComm,totalBonus,grand:incomeGrand,incomeComm,giComm}=getYearTotals(selYear);
   const fwdYrTotal=fwdSales.map(s=>({...s,...liveFWDComm(s)})).filter(s=>s.date.startsWith(String(selYear))).reduce((a,s)=>a+s.commission,0);
   const grand=incomeGrand+fwdYrTotal;
@@ -1846,7 +1906,7 @@ function renderMDRT(){
     html+=`<div class="mdrt-card" style="background:${t.grad};border-color:${t.border};${glowCSS}animation:riseIn 0.45s ease ${i*0.12}s both;"><div style="position:absolute;right:14px;top:10px;font-size:52px;opacity:0.05;font-weight:900;">${t.label}</div><div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;"><div style="font-size:38px;line-height:1;"><span class="${t.iconCls}">${t.icon}</span></div><div style="flex:1;"><div class="mdrt-hoverable"><div class="${t.shimmer}" style="font-size:22px;font-weight:900;">${t.label} ${t.stars}</div><div class="mdrt-tip">${t.hit?t.hoverYes:t.hoverNo}</div></div><div style="font-size:11px;color:${t.color};opacity:0.85;margin-top:2px;font-weight:600;">${t.full}</div></div><div style="background:${t.hit?"rgba(52,211,153,0.15)":"rgba(100,116,139,0.12)"};border:1px solid ${t.hit?"#34d399":"#475569"};border-radius:8px;padding:5px 12px;font-size:12px;font-weight:700;color:${t.hit?"#34d399":"#64748b"};white-space:nowrap;">${t.hit?`✅ ${t.badge}`:"Not Yet"}</div></div><div style="font-size:12px;color:${t.color};opacity:0.7;font-style:italic;margin-bottom:14px;">${t.tagline}</div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;"><div style="background:rgba(0,0,0,0.25);border-radius:10px;padding:10px;text-align:center;"><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Target</div><div style="font-size:14px;font-weight:800;color:${t.color};margin-top:3px;">${$f(t.target)}</div></div><div style="background:rgba(0,0,0,0.25);border-radius:10px;padding:10px;text-align:center;"><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">Earned</div><div style="font-size:14px;font-weight:800;color:#e2e8f0;margin-top:3px;">${$f(grand)}</div></div><div style="background:rgba(0,0,0,0.25);border-radius:10px;padding:10px;text-align:center;"><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.06em;">${t.hit?"Exceeded":"Still Need"}</div><div style="font-size:14px;font-weight:800;color:${t.hit?"#34d399":"#f87171"};margin-top:3px;">${t.hit?$f(grand-t.target):$f(remaining)}</div></div></div><div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;margin-bottom:5px;"><span>Progress to ${t.label}</span><span style="color:${t.color};font-weight:700;">${t.pct.toFixed(1)}%</span></div><div style="background:rgba(0,0,0,0.35);border-radius:8px;height:16px;overflow:hidden;"><div class="mdrt-pbar mdrt-pbar-${t.key}" style="width:${t.pct}%"></div></div><div class="mdrt-hover-msg" style="background:${t.hit?"rgba(52,211,153,0.08)":"rgba(0,0,0,0.25)"};border-color:${t.hit?"#34d39966":t.color+"55"};color:${t.hit?"#34d399":t.color};">${t.hit?t.hoverYes:t.hoverNo}</div>${t.hit?`<div style="margin-top:14px;background:linear-gradient(90deg,rgba(52,211,153,0.1),rgba(52,211,153,0.04));border:1px solid #34d39955;border-radius:10px;padding:12px 16px;display:flex;align-items:center;gap:10px;"><div style="font-size:22px;">🎉</div><div style="font-size:13px;font-weight:700;color:#34d399;line-height:1.5;">${t.hoverYes}</div></div>`:""}</div>`;
   });
   html+=`<div style="text-align:center;padding:18px 10px 6px;"><div style="font-size:12px;color:#94a3b8;font-style:italic;line-height:1.8;">"Success in this industry is not given — it is earned,<br>call by call, meeting by meeting, client by client."<br><span style="color:#60a5fa;font-weight:600;">Keep showing up. Your breakthrough is coming. 🌟</span></div></div>`;
-  return html;
+  return ysGear(true)+html;
 }
 
 function playCelebrationSound(){
@@ -2501,16 +2561,16 @@ function renderPipeline(){
   const totalPipeComm=allCases.reduce((a,c)=>a+pipCaseEst(c).comm,0);
 
   // MDRT projection
-  const MDRT_T=75800,COT_T=MDRT_T*3;
+  const MDRT_T=getYS(selYear).mdrt,COT_T=MDRT_T*3;
   const{grand:incomeGrand}=getYearTotals(selYear);
   const fwdYrTotal=fwdSales.map(s=>({...s,...liveFWDComm(s)})).filter(s=>s.date.startsWith(String(selYear))).reduce((a,s)=>a+s.commission,0);
   const currentGrand=incomeGrand+fwdYrTotal;
   const projGrand=currentGrand+totalPipeComm;
 
   // Trailblazer projection
-  const trailComm=sales.filter(s=>s.date.startsWith("2026")).reduce((a,s)=>a+s.totalComm,0);
+  const trailComm=sales.filter(s=>s.date.startsWith(String(selYear))).reduce((a,s)=>a+s.totalComm,0);
   const trailPipe=allCases.reduce((a,c)=>a+pipCaseEst(c).comm,0);
-  const TRAIL_T1=75000,TRAIL_T2=150000;
+  const TRAIL_T1=getYS(selYear).trail.t1,TRAIL_T2=getYS(selYear).trail.t2;
 
   // Quarter credits
   const yrSalesQ=sales.filter(s=>s.date.startsWith(String(selYear)));
