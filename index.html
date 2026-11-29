@@ -424,7 +424,7 @@ const esc=s=>String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>
 const todayStr=()=>{const t=new Date();return t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");};
 const getQ=m=>{for(const[k,v]of Object.entries(QS))if(v.months.includes(m))return k;};
 const getTier=c=>TIERS.find(t=>c>=t.min&&c<=t.max)||TIERS[0];
-const yearList=()=>{const y=[],cur=new Date().getFullYear();for(let i=cur;i>=2020;i--)y.push(i);return y;};
+const yearList=()=>{const y=[],cur=new Date().getFullYear();for(let i=cur+1;i>=2020;i--)y.push(i);return y;};
 
 function getYearTotals(yr){
   const ys=sales.filter(s=>s.date.startsWith(String(yr)));
@@ -1280,6 +1280,31 @@ function payoutsFor(mo,yr){
   }
   return{inc,fwd,sl,bonus,bq,open,total:inc+fwd+sl+bonus};
 }
+function closedMonthHtml(){
+  const now=new Date(),cm=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  const catOf={};CATS.forEach(c=>c.products.forEach(p=>{catOf[p]=c.label;}));
+  const icon=l=>/Invest/i.test(l)?"📈":/Health/i.test(l)?"🏥":/Life|Traditional/i.test(l)?"❤️":"📋";
+  const giIcon=l=>/car/i.test(l)?"🚗":/home/i.test(l)?"🏠":/helper/i.test(l)?"🧹":/travel/i.test(l)?"✈️":/PA /i.test(l)?"🩹":"📄";
+  const G={};
+  const add=(key,ic,label,ap,comm)=>{const g=G[key]||(G[key]={ic,label,n:0,ap:0,comm:0});g.n++;g.ap+=(+ap||0);g.comm+=(+comm||0);};
+  sales.filter(s=>s.date.startsWith(cm)).forEach(s=>(s.policies||[]).forEach(p=>{
+    if(p.voided)return;
+    const term=String(p.term||"").replace(/\s*\(All Policy Term\)/i,"").trim();
+    add("I|"+p.product+"|"+term,icon(catOf[p.product]||""),esc(p.product)+(term?" · "+esc(term):""),p.annualPremium,p.totalComm);
+  }));
+  fwdSales.filter(s=>s.date.startsWith(cm)).forEach(s=>add("F|"+s.term,"🏢","FWD · "+esc(s.term)+" yr",s.annualPremium,liveFWDComm(s).commission));
+  singlifeSales.filter(s=>s.date.startsWith(cm)).forEach(s=>add("S|"+s.product+"|"+s.term,"🏢","Singlife · "+esc(s.product||"")+(s.term?" · "+esc(s.term):""),s.annualPremium,liveSLCommCalc(s).commission));
+  giSales.filter(s=>s.date.startsWith(cm)).forEach(s=>add("G|"+s.product,giIcon(s.product||""),esc(s.product||"General insurance"),s.annualPremium,s.totalComm));
+  const rows=Object.values(G).sort((a,b)=>b.comm-a.comm);
+  const head="<div style='font-size:12px;font-weight:700;color:#e2e8f0;margin:12px 0 6px;'>💼 Closed in "+MTHS[now.getMonth()]+"</div>";
+  if(!rows.length)return head.replace("</div>"," <span style='font-weight:400;color:#64748b;'>· nothing yet</span></div>");
+  const tn=rows.reduce((a,g)=>a+g.n,0),tap=rows.reduce((a,g)=>a+g.ap,0),tc=rows.reduce((a,g)=>a+g.comm,0);
+  return head+"<div style='background:#0f172a;border:1px solid #334155;border-radius:10px;padding:4px 10px;'>"
+   +rows.map((g,i)=>"<div style='display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;padding:6px 0;"+(i?"border-top:1px solid #1e293b;":"")+"font-size:12px;'>"
+     +"<div style='color:#e2e8f0;'>"+g.ic+" "+g.label+" <strong style='color:#94a3b8;'>×"+g.n+"</strong></div>"
+     +"<div style='color:#94a3b8;'>premium <strong style='color:#e2e8f0;'>"+$f(g.ap)+"</strong> · comm <strong style='color:#34d399;'>"+$f(g.comm)+"</strong></div></div>").join("")
+   +"<div style='display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;padding:7px 0 5px;border-top:1px solid #334155;font-size:12px;font-weight:700;'><div style='color:#e2e8f0;'>Total · "+tn+" polic"+(tn!==1?"ies":"y")+"</div><div style='color:#94a3b8;'>premium <span style='color:#fbbf24;'>"+$f(tap)+"</span> · comm <span style='color:#34d399;'>"+$f(tc)+"</span></div></div></div>";
+}
 function comingPayoutsHtml(){
   const now=new Date();
   const line=(l,v,c)=>v>0?"<div style='display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#94a3b8;margin-top:3px;'><span>"+l+"</span><strong style='color:"+c+";'>"+$f(v)+"</strong></div>":"";
@@ -1292,11 +1317,7 @@ function comingPayoutsHtml(){
     +line(d.bq+" bonus"+(d.open?" (so far, quarter still open)":""),d.bonus,"#f59e0b")
     +"</div>";
   }).join("");
-  const cm=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
-  const mine=sales.filter(s=>s.date.startsWith(cm)),mf=fwdSales.filter(s=>s.date.startsWith(cm));
-  const mInc=mine.reduce((a,s)=>a+s.totalComm,0),mFwd=mf.reduce((a,s)=>a+liveFWDComm(s).commission,0);
-  return "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;'>"+cards+"</div>"
-  +"<div style='font-size:12px;color:#94a3b8;margin-top:10px;'>💼 Closed so far in <strong style='color:#e2e8f0;'>"+MTHS[now.getMonth()]+"</strong>: <strong style='color:#f97316;'>"+$f(mInc)+"</strong> Income ("+mine.length+" sale"+(mine.length!==1?"s":"")+")"+(mFwd>0?" + <strong style='color:#34d399;'>"+$f(mFwd)+"</strong> FWD":"")+"</div>";
+  return "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;'>"+cards+"</div>"+closedMonthHtml();
 }
 
 function renderDash(){
