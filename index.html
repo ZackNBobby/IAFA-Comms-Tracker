@@ -2396,7 +2396,8 @@ function renderPlanner(){
     :`<div style="font-size:12px;color:#94a3b8;margin-bottom:6px;"><strong style="color:#fbbf24;">${$c(left)}</strong> credits to ${t.bonus}% (${$c(t.min)}) → MIP 15: <strong style="color:#e2e8f0;">${$f(Math.ceil(left/r.c15))}</strong> · MIP 10: <strong style="color:#e2e8f0;">${$f(Math.ceil(left/r.c10))}</strong></div>`;};
   const qBtns=Object.keys(QS).map(k=>`<button class="q-btn${q===k?" active":""}" onclick="setPQ('${k}')">${k}</button>`).join("");
   const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:15px;";
-  setTimeout(plCalc,0);
+  setTimeout(plCalc,0);setTimeout(plNext,0);
+  const nq=["Q1","Q2","Q3","Q4"],nqi=(nq.indexOf(q)+1)%4,nqLabel=nq[nqi]+" "+(q==="Q4"?selYear+1:selYear);
   return `<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">${qBtns}</div>
   <div style="font-size:13px;color:#94a3b8;margin-bottom:12px;">${selYear} · ${QS[q].label} · Bonus paid in <span style="color:#60a5fa;font-weight:700;">${QS[q].payout}</span></div>
   <div class="card"><div style="font-size:13px;font-weight:700;color:#60a5fa;margin-bottom:8px;">📍 So far this quarter</div>
@@ -2405,13 +2406,43 @@ function renderPlanner(){
   <div style="font-size:22px;font-weight:900;color:#fbbf24;margin-top:8px;">${$f(qd.tm+qd.tb)}</div><div style="font-size:11px;color:#64748b;">Earned so far (commission + bonuses)</div></div>
   <div class="card"><div style="font-size:13px;font-weight:700;color:#f59e0b;margin-bottom:8px;">🧗 Shortfall (Invest Flex VS1: MIP 15 = ${r.c15}× credits, MIP 10 = ${r.c10}×)</div>
   ${nt?row(nt):""}${nt&&nt!==top?row(top):""}${!nt?`<div style="font-size:12px;color:#34d399;">✅ Top tier reached</div>`:""}</div>
+  ${plTopCard(window._plBase,r)}
   <div class="card"><div style="font-size:13px;font-weight:700;color:#60a5fa;margin-bottom:10px;">🧮 What if I close…</div>
   <div style="font-size:11px;color:#64748b;margin-bottom:4px;">MIP 15 annual premium ($)</div><input id="plP15" type="number" inputmode="decimal" placeholder="0" oninput="plCalc()" style="${inp}margin-bottom:10px;">
   <div style="font-size:11px;color:#64748b;margin-bottom:4px;">MIP 10 annual premium ($)</div><input id="plP10" type="number" inputmode="decimal" placeholder="0" oninput="plCalc()" style="${inp}margin-bottom:10px;">
   <div style="font-size:11px;color:#64748b;margin-bottom:4px;">Target total for the quarter ($)</div><input id="plT" type="number" inputmode="decimal" value="25000" oninput="plCalc()" style="${inp}"></div>
   <div id="plOut"></div>
+  <div class="card"><div style="font-size:13px;font-weight:700;color:#a78bfa;margin-bottom:4px;">🗓️ Plan next quarter (${nqLabel})</div>
+  <div style="font-size:11px;color:#64748b;margin-bottom:8px;">Starts from zero. Type the total you want to earn that quarter (commission + bonuses).</div>
+  <input id="plT2" type="number" inputmode="decimal" value="30000" oninput="plNext()" style="${inp}margin-bottom:6px;">
+  <div id="plNext"></div></div>
   <div style="font-size:10px;color:#475569;margin:6px 0 16px;">Uses base Invest Flex (VS1) rates only. Riders, GST and Easy Bonus follow the tracker's own rules. Total = commission + quarterly bonus + 25% Easy Bonus (once commission ≥ $3,000).</div>`;
 }
+function plTopCard(b,r){
+  const top=TIERS[TIERS.length-1],left=Math.max(0,top.min-b.tc);
+  const head=`<div style="font-size:13px;font-weight:700;color:#34d399;margin-bottom:8px;">🏁 Hit ${$c(top.min)} credits (full ${top.bonus}% bonus)</div>`;
+  if(left===0){const o=plOutcome(b,0,0);return `<div class="card">${head}<div style="font-size:12px;color:#34d399;">✅ Already reached. You'd earn ${$f(o.total)} this quarter.</div></div>`;}
+  const opts=[[1,"All MIP 15"],[0.75,"Mostly MIP 15"],[0.5,"Half and half"],[0.25,"Mostly MIP 10"],[0,"All MIP 10"]];
+  const rows=opts.map(([s,l])=>{
+    const p15=Math.ceil(left*s/r.c15/100)*100,p10=Math.ceil(left*(1-s)/r.c10/100)*100,o=plOutcome(b,p15,p10);
+    const parts=[p15>0?"MIP 15 "+$f(p15):"",p10>0?"MIP 10 "+$f(p10):""].filter(Boolean).join(" + ");
+    return `<div style="padding:8px 0;border-top:1px solid #1e293b;"><div style="font-size:12px;color:#e2e8f0;font-weight:600;">${l}: <span style="color:#fbbf24;">${$f(p15+p10)}</span> premium</div><div style="font-size:11px;color:#94a3b8;">${parts} → you'd earn <strong style="color:#34d399;">${$f(o.total)}</strong></div></div>`;
+  }).join("");
+  return `<div class="card">${head}<div style="font-size:11px;color:#64748b;margin-bottom:4px;">${$c(left)} credits to go. Premium needed (rounded up to $100):</div>${rows}</div>`;
+}
+function plNext(){
+  const el=document.getElementById("plNext"),inp=document.getElementById("plT2");if(!el||!inp)return;
+  const T=Math.max(0,parseFloat(inp.value)||0),b={tm:0,tc:0};
+  const opts=[[1,"All MIP 15"],[0.75,"75% MIP 15 + 25% MIP 10"],[0.5,"Half and half"],[0.25,"25% MIP 15 + 75% MIP 10"],[0,"All MIP 10"]];
+  el.innerHTML=opts.map(([s,l])=>{
+    let P=null,o=null,p15=0,p10=0;
+    for(let x=0;x<=3000000;x+=100){p15=Math.round(x*s/100)*100;p10=x-p15;const t=plOutcome(b,p15,p10);if(t.total>=T){P=x;o=t;break;}}
+    if(P==null)return `<div style="padding:8px 0;border-top:1px solid #1e293b;font-size:12px;color:#94a3b8;">${l}: —</div>`;
+    const parts=[p15>0?"MIP 15 "+$f(p15):"",p10>0?"MIP 10 "+$f(p10):""].filter(Boolean).join(" + ");
+    return `<div style="padding:8px 0;border-top:1px solid #1e293b;"><div style="font-size:12px;color:#e2e8f0;font-weight:600;">${l}: <span style="color:#fbbf24;">${$f(P)}</span> premium</div><div style="font-size:11px;color:#94a3b8;">${parts} · ${$c(o.tc)} credits (${o.tier.bonus}% tier) → <strong style="color:#34d399;">${$f(o.total)}</strong></div></div>`;
+  }).join("");
+}
+window.plNext=plNext;
 window.setPQ=k=>{plQ=k;document.getElementById("app").innerHTML=renderPlanner();attachAll();};
 window.plCalc=plCalc;
 
