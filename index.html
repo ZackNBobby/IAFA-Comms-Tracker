@@ -1266,8 +1266,42 @@ function getQBonus(ys,q){
   return qd.qb+qd.eb;
 }
 
+// ── COMING PAYOUTS (always looks forward from today, across years) ──
+function payoutsFor(mo,yr){
+  let inc=0,fwd=0,sl=0;
+  sales.forEach(s=>{const p=getIncomePayoutMoYear(s.date);if(p.mo===mo&&p.yr===yr)inc+=s.totalComm;});
+  fwdSales.forEach(s=>{const p=getPayoutMoYear(s.date);if(p.mo===mo&&p.yr===yr)fwd+=liveFWDComm(s).commission;});
+  singlifeSales.forEach(s=>{const p=getPayoutMoYear(s.date);if(p.mo===mo&&p.yr===yr)sl+=liveSLCommCalc(s).commission;});
+  let bonus=0,open=false;const bq=BONUS_MO_MAP[mo]||null;
+  if(bq){
+    const by=mo===0?yr-1:yr,pre=String(by),now=new Date();
+    const d=getQD(sales.filter(s=>s.date.startsWith(pre)),bq,giSales.filter(s=>s.date.startsWith(pre)));
+    bonus=d.qb+d.eb;open=by===now.getFullYear()&&Math.max(...QS[bq].months)>=now.getMonth();
+  }
+  return{inc,fwd,sl,bonus,bq,open,total:inc+fwd+sl+bonus};
+}
+function comingPayoutsHtml(){
+  const now=new Date();
+  const line=(l,v,c)=>v>0?"<div style='display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#94a3b8;margin-top:3px;'><span>"+l+"</span><strong style='color:"+c+";'>"+$f(v)+"</strong></div>":"";
+  const cards=[1,2].map(k=>{
+    const dt=new Date(now.getFullYear(),now.getMonth()+k,1),mo=dt.getMonth(),yr=dt.getFullYear(),d=payoutsFor(mo,yr),sm=MTHS_S[(mo+11)%12];
+    return "<div style='background:"+(d.bq?"#1c1505":"#0f172a")+";border-radius:12px;padding:12px 14px;border:1px solid "+(d.total>0?(d.bq?"#f59e0b":"#3b82f6"):"#334155")+";'>"
+    +"<div style='display:flex;justify-content:space-between;align-items:baseline;'><div style='font-size:12px;font-weight:800;color:"+(d.bq?"#f59e0b":"#7a8fa6")+";text-transform:uppercase;letter-spacing:0.05em;'>"+MTHS_S[mo]+" "+yr+(d.bq?" ★":"")+"</div><div style='font-size:10px;color:#64748b;'>"+(k===1?"next month":"in 2 months")+"</div></div>"
+    +"<div style='font-size:24px;font-weight:900;color:"+(d.total>0?"#fbbf24":"#334155")+";margin:4px 0 6px;'>"+(d.total>0?$f(d.total):"—")+"</div>"
+    +line("Income ("+sm+" sales)",d.inc,"#f97316")+line("FWD ("+sm+" sales)",d.fwd,"#34d399")+line("Singlife ("+sm+" sales)",d.sl,"#38bdf8")
+    +line(d.bq+" bonus"+(d.open?" (so far, quarter still open)":""),d.bonus,"#f59e0b")
+    +"</div>";
+  }).join("");
+  const cm=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+  const mine=sales.filter(s=>s.date.startsWith(cm)),mf=fwdSales.filter(s=>s.date.startsWith(cm));
+  const mInc=mine.reduce((a,s)=>a+s.totalComm,0),mFwd=mf.reduce((a,s)=>a+liveFWDComm(s).commission,0);
+  return "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;'>"+cards+"</div>"
+  +"<div style='font-size:12px;color:#94a3b8;margin-top:10px;'>💼 Closed so far in <strong style='color:#e2e8f0;'>"+MTHS[now.getMonth()]+"</strong>: <strong style='color:#f97316;'>"+$f(mInc)+"</strong> Income ("+mine.length+" sale"+(mine.length!==1?"s":"")+")"+(mFwd>0?" + <strong style='color:#34d399;'>"+$f(mFwd)+"</strong> FWD":"")+"</div>";
+}
+
 function renderDash(){
   const ys=sales.filter(s=>s.date.startsWith(String(selYear)));
+  const bonusYsFor=i=>i===0?sales.filter(s=>s.date.startsWith(String(selYear-1))):ys;
   const yrGI=giSales.filter(s=>s.date.startsWith(String(selYear)));
   const qd=getQD(ys,activeQ,yrGI);
   const nt=TIERS.find(t=>t.min>qd.tc);
@@ -1280,7 +1314,7 @@ function renderDash(){
 
   // ── Income monthly payout map (sale month +1) ──
   const incomePayMap={};
-  ys.forEach(s=>{
+  sales.forEach(s=>{
     const{mo,yr}=getIncomePayoutMoYear(s.date);
     if(yr===selYear){
       if(!incomePayMap[mo])incomePayMap[mo]={comm:0,count:0,clients:[]};
@@ -1351,7 +1385,7 @@ function renderDash(){
     const data=incomePayMap[i];
     const isBonus=BONUS_MO_MAP[i]!==undefined;
     const bonusQ=isBonus?BONUS_MO_MAP[i]:null;
-    const bonusAmt=isBonus?getQBonus(ys,bonusQ):0;
+    const bonusAmt=isBonus?getQBonus(bonusYsFor(i),bonusQ):0;
     const commAmt=data?data.comm:0;
     const totalAmt=commAmt+bonusAmt;
     const hasAmt=totalAmt>0;
@@ -1367,31 +1401,11 @@ function renderDash(){
   };
   const _nextPayMo=(new Date().getMonth()+1)%12;
   const _nextIsBonus=BONUS_MO_MAP[_nextPayMo]!==undefined;
-  const _tlCollapsed=(()=>{
-    if(!_nextIsBonus){
-      return "<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;'>"+_tlMoCard(MTHS_S[_nextPayMo],_nextPayMo)+"</div>";
-    }
-    const _nd=incomePayMap[_nextPayMo];
-    const _nc=_nd?_nd.comm:0;
-    const _nq=BONUS_MO_MAP[_nextPayMo];
-    const _nb=getQBonus(ys,_nq);
-    const _nm=MTHS_S[_nextPayMo];
-    const _iCard="<div style='background:#0f172a;border-radius:10px;padding:12px 14px;border:1px solid "+(_nc>0?"#3b82f6":"#334155")+";text-align:center;"+(_nc>0?"box-shadow:0 0 8px rgba(96,165,250,0.12);":"")+"'>"
-      +"<div style='font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#7a8fa6;margin-bottom:6px;'>"+_nm+" · Base Comms</div>"
-      +(_nc>0?"<div style='font-size:22px;font-weight:900;color:#f97316;'>"+$f(_nc)+"</div>":"<div style='font-size:18px;font-weight:700;color:#334155;'>—</div>")
-      +"<div style='font-size:10px;color:#7a8fa6;margin-top:4px;'>Income commission</div>"
-      +"</div>";
-    const _bCard="<div style='background:#1c1505;border-radius:10px;padding:12px 14px;border:1px solid "+(_nb>0?"#f59e0b":"#d97706")+";text-align:center;"+(_nb>0?"box-shadow:0 0 10px rgba(245,158,11,0.2);":"")+"'>"
-      +"<div style='font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#d97706;margin-bottom:6px;'>"+_nm+" ★ "+_nq+" Bonus</div>"
-      +(_nb>0?"<div style='font-size:22px;font-weight:900;color:#f59e0b;'>"+$f(_nb)+"</div>":"<div style='font-size:18px;font-weight:700;color:#334155;'>—</div>")
-      +"<div style='font-size:10px;color:#78350f;margin-top:4px;'>Quarterly bonus</div>"
-      +"</div>";
-    return "<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;'>"+_iCard+_bCard+"</div>";
-  })();
+  const _tlCollapsed=comingPayoutsHtml();
   const incomeTimelineHtml="<div style='background:#1e293b;border-radius:12px;padding:14px;border:1px solid #334155;margin-bottom:16px;'>"
   +"<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px;'>"
-  +"<div style='font-size:14px;font-weight:700;color:#f97316;'>📅 "+selYear+" Income Monthly Payout Timeline</div>"
-  +(incomeTimelineExpanded?"<span style='font-size:12px;color:#7a8fa6;'>All months</span>":"<span style='font-size:12px;color:#60a5fa;font-weight:600;'>Next payout: "+MTHS_S[_nextPayMo]+"</span>")
+  +"<div style='font-size:14px;font-weight:700;color:#f97316;'>"+(incomeTimelineExpanded?"📅 "+selYear+" Income Monthly Payout Timeline":"💰 Coming payouts")+"</div>"
+  +(incomeTimelineExpanded?"<span style='font-size:12px;color:#7a8fa6;'>All months</span>":"<span style='font-size:12px;color:#60a5fa;font-weight:600;'>Looks ahead from today</span>")
   +"</div>"
   +(incomeTimelineExpanded
     ?"<div class='timeline-grid' style='margin-bottom:0;'>"+MTHS_S.map((m,i)=>_tlMoCard(m,i)).join("")+"</div>"
@@ -1408,7 +1422,7 @@ function renderDash(){
     const fwdData=fwdPayMap[i]||{comm:0,count:0};
     const slData=slPayMap[i]||{comm:0,count:0};
     const bonusQ=BONUS_MO_MAP[i]||null;
-    const bonusAmt=bonusQ?getQBonus(ys,bonusQ):0;
+    const bonusAmt=bonusQ?getQBonus(bonusYsFor(i),bonusQ):0;
     const total=incData.comm+fwdData.comm+slData.comm+bonusAmt;
     return{m,i,income:incData.comm,fwd:fwdData.comm,singlife:slData.comm,bonus:bonusAmt,total};
   });
