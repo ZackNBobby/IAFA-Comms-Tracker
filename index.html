@@ -2345,7 +2345,7 @@ function getPipPolicies(c){return(c.policies&&c.policies.length)?c.policies:[{pr
 function pipCaseEst(c){const ps=getPipPolicies(c);return ps.reduce((a,p)=>{const e=pipEstimate(p.product,p.term,p.estPremium);const rC=(p.riders||[]).reduce((s,r)=>{const rd=getRiderRate(r.name,r.riderTerm);const rp=parseFloat(r.premium)||0;return{comm:s.comm+(rd&&rp?rp*rd.y/100:0),credit:s.credit+(rd&&rp?rp*rd.c:0)};},{comm:0,credit:0});return{comm:a.comm+e.comm+rC.comm,credit:a.credit+e.credit+rC.credit,ap:a.ap+(parseFloat(p.estPremium)||0)};},{comm:0,credit:0,ap:0});}
 
 // ── QUARTER PLANNER (Invest Flex VS1 what-if) ──
-let plQ=null;
+let plQ=null,plMode="cur";
 const plM=n=>"$"+$c(Math.round(n));
 function plRates(){
   const vs1=PROD["Invest Flex (VS1)"].terms;
@@ -2369,7 +2369,7 @@ function plRow(cells,head){
   return `<div style="display:grid;grid-template-columns:1.3fr 1fr 1fr 1.1fr;gap:4px;align-items:center;padding:${head?"0 0 3px":"5px 0"};${head?"":"border-top:1px solid #1e293b;"}font-size:${head?"10px":"11px"};color:${head?"#64748b":"#94a3b8"};">`
     +cells.map((c,i)=>`<div style="${i===0?"font-weight:600;color:"+(head?"#64748b":"#e2e8f0")+";":"text-align:right;"}">${c}</div>`).join("")+`</div>`;
 }
-function plLbl(name,total){return name+`<div style="font-weight:400;font-size:10px;color:#64748b;">${plM(total)} total</div>`;}
+function plLbl(name,total,sfx){return name+`<div style="font-weight:400;font-size:10px;color:#64748b;">${plM(total)} ${sfx||"total"}</div>`;}
 function plCalc(){
   const b=window._plBase;if(!b)return;
   const g=id=>Math.max(0,parseFloat(document.getElementById(id).value)||0);
@@ -2421,16 +2421,27 @@ function plTopCard(b,r){
   }).join("");
   return `<div class="card">${head}<div style="font-size:11px;color:#64748b;margin:2px 0 6px;">${$c(left)} credits to go · premium rounded up to $100</div>${plRow(["Mix","MIP 15","MIP 10","You'd earn"],true)}${rows}</div>`;
 }
+function plModeBar(){
+  const L=window._plLabels||{cur:"This quarter",next:"Next quarter"};
+  const btn=(m,t)=>`<button onclick="setPMode('${m}')" style="flex:1;padding:6px 8px;border-radius:9px;border:1px solid ${plMode===m?"rgba(167,139,250,0.8)":"#334155"};background:${plMode===m?"rgba(91,33,182,0.35)":"transparent"};color:${plMode===m?"#ddd6fe":"#64748b"};font-size:11px;font-weight:700;cursor:pointer;">${t}</button>`;
+  return btn("cur","This quarter ("+L.cur+")")+btn("next","Next quarter ("+L.next+")");
+}
 function plNext(){
   const el=document.getElementById("plNext"),inp=document.getElementById("plT2");if(!el||!inp)return;
-  const T=Math.max(0,parseFloat(inp.value)||0),b={tm:0,tc:0};
+  const cur=plMode==="cur",T=Math.max(0,parseFloat(inp.value)||0);
+  const b=cur&&window._plBase?{tm:window._plBase.tm,tc:window._plBase.tc}:{tm:0,tc:0};
+  const bar=document.getElementById("plModeBar"),desc=document.getElementById("plDesc");
+  if(bar)bar.innerHTML=plModeBar();
+  if(desc)desc.textContent=cur?"Counts the sales you've already closed this quarter. The table shows the EXTRA premium you still need.":"A brand-new quarter, starting from zero. The table shows the premium you need in total.";
   if(T<=0){el.innerHTML=`<div style="font-size:12px;color:#64748b;padding:6px 0;">Type a target above (e.g. 40000) and the premium needed shows up instantly ⚡</div>`;return;}
+  const o0=plOutcome(b,0,0);
+  if(cur&&o0.total>=T){el.innerHTML=`<div style="font-size:12px;color:#34d399;padding:6px 0;">✅ Already reached! You'd earn ${$f(o0.total)} with the sales you've closed.</div>`;return;}
   const opts=[[1,"All MIP 15"],[0.75,"75 / 25"],[0.5,"50 / 50"],[0.25,"25 / 75"],[0,"All MIP 10"]];
-  el.innerHTML=plRow(["Mix","MIP 15","MIP 10","You'd earn"],true)+opts.map(([s,l])=>{
+  el.innerHTML=plRow(["Mix",cur?"+ MIP 15":"MIP 15",cur?"+ MIP 10":"MIP 10","You'd earn"],true)+opts.map(([s,l])=>{
     let P=null,o=null,p15=0,p10=0;
     for(let x=0;x<=3000000;x+=100){p15=Math.round(x*s/100)*100;p10=x-p15;const t=plOutcome(b,p15,p10);if(t.total>=T){P=x;o=t;break;}}
     if(P==null)return plRow([l,"—","—","—"]);
-    return plRow([plLbl(l,P),p15>0?plM(p15):"–",p10>0?plM(p10):"–",`<strong style="color:#34d399;">${plM(o.total)}</strong> <span style="color:#64748b;">${o.tier.bonus}%</span>`]);
+    return plRow([plLbl(l,P,cur?"extra":"total"),p15>0?plM(p15):"–",p10>0?plM(p10):"–",`<strong style="color:#34d399;">${plM(o.total)}</strong> <span style="color:#64748b;">${o.tier.bonus}%</span>`]);
   }).join("");
 }
 function renderPlanner(){
@@ -2443,6 +2454,7 @@ function renderPlanner(){
   const inp="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:9px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:14px;";
   const lb="font-size:10px;color:#64748b;margin-bottom:3px;";
   const nq=["Q1","Q2","Q3","Q4"],nqLabel=nq[(nq.indexOf(q)+1)%4]+" "+(q==="Q4"?selYear+1:selYear);
+  window._plLabels={cur:q+" "+selYear,next:nqLabel};
   setTimeout(plCalc,0);setTimeout(plNext,0);
   return `<style>.plc .card{margin-bottom:0;padding:12px 14px;}</style>
   <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;">${qBtns}</div>
@@ -2464,8 +2476,10 @@ function renderPlanner(){
       <div><div style="${lb}">Target credits</div><input id="plTC" type="number" inputmode="decimal" value="140000" oninput="plCalc()" style="${inp}"></div>
       <div><div style="${lb}">Target earnings ($) · optional</div><input id="plT" type="number" inputmode="decimal" value="0" oninput="plCalc()" style="${inp}"></div>
      </div><div id="plOut"></div></div>
-    <div class="card"><div style="font-size:13px;font-weight:700;color:#a78bfa;">🗓️ Plan next quarter (${nqLabel})</div>
-     <div style="font-size:11px;color:#64748b;margin:2px 0 8px;">Starts from zero. Type the total you want to earn (commission + bonuses).</div>
+    <div class="card"><div style="font-size:13px;font-weight:700;color:#a78bfa;margin-bottom:6px;">🗓️ Target planner</div>
+     <div id="plModeBar" style="display:flex;gap:6px;">${plModeBar()}</div>
+     <div id="plDesc" style="font-size:11px;color:#64748b;margin:6px 0 8px;"></div>
+     <div style="${lb}">Target earnings for that quarter ($)</div>
      <input id="plT2" type="number" inputmode="decimal" value="0" oninput="plNext()" onchange="plNext()" style="${inp}margin-bottom:8px;">
      <div id="plNext"></div></div>
    </div>
@@ -2473,6 +2487,7 @@ function renderPlanner(){
   <div style="font-size:10px;color:#475569;margin:10px 0 16px;">Invest Flex (VS1): MIP 15 = ${r.c15}× credits, MIP 10 = ${r.c10}× credits. Base rates only (riders, GST follow the tracker's own rules). Total = commission + quarterly bonus + 25% Easy Bonus (once commission ≥ $3,000).</div>`;
 }
 window.plNext=plNext;
+window.setPMode=m=>{plMode=m;plNext();};
 window.plCalc=plCalc;
 window.setPQ=k=>{plQ=k;document.getElementById("app").innerHTML=renderPlanner();attachAll();};
 
