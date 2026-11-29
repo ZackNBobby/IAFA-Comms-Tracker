@@ -1683,6 +1683,11 @@ function getQD(ys,q,giYs=[]){
   return{tm,bc,tc,tier,eb,qb,tb:eb+qb};
 }
 
+let histOpen={};
+function histDefQ(yrSales){const cy=new Date().getFullYear();if(selYear===cy)return getQ(new Date().getMonth());const qs=Object.keys(QS).filter(q=>yrSales.some(x=>x.quarter===q));return qs.length?qs[qs.length-1]:"Q1";}
+function histIsOpen(q,yrSales){const k=selYear+"-"+q;return histOpen[k]!==undefined?histOpen[k]:q===histDefQ(yrSales);}
+window.toggleHistQ=q=>{const ys=sales.filter(x=>x.date.startsWith(String(selYear)));histOpen[selYear+"-"+q]=!histIsOpen(q,ys);renderPage();};
+window.histAll=o=>{Object.keys(QS).forEach(q=>{histOpen[selYear+"-"+q]=o;});renderPage();};
 function renderHist(){
   const yrSales=sales.filter(s=>s.date.startsWith(String(selYear)));
   const totalComm=yrSales.reduce((a,s)=>a+s.totalComm,0);
@@ -1690,14 +1695,15 @@ function renderHist(){
 
   let html="<div style='display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;'>"
   +"<div style='font-size:16px;font-weight:700;color:#60a5fa;'>📋 All Sales</div>"
+  +"<button onclick='histAll(true)' style='background:none;border:1px solid #334155;border-radius:8px;color:#94a3b8;font-size:11px;padding:4px 9px;cursor:pointer;'>Expand all</button><button onclick='histAll(false)' style='background:none;border:1px solid #334155;border-radius:8px;color:#94a3b8;font-size:11px;padding:4px 9px;cursor:pointer;'>Collapse all</button>"
   +"<div style='position:relative;margin-left:auto;' id='yrWrap'><button class='yr-btn' onclick='togYrDD()'>📅 "+selYear+" <span style='font-size:10px;opacity:0.7;'>▼</span></button>"
   +"<div class='yr-dd' id='yrDD' style='display:none;'>"+yearList().map(y=>"<button class='yr-opt' style='color:"+(y===selYear?"#fff":"#94a3b8")+";background:"+(y===selYear?"#0f766e":"transparent")+";' onclick='selYr("+y+")'>"+y+"</button>").join("")+"</div></div>"
   +"</div>";
 
-  html+="<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;'>"
-  +"<div style='background:#1e293b;border-radius:10px;padding:10px 12px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Sales</div><div style='font-size:17px;font-weight:800;color:#e2e8f0;margin-top:2px;'>"+yrSales.length+"</div></div>"
-  +"<div style='background:#1e293b;border-radius:10px;padding:10px 12px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Commission</div><div style='font-size:17px;font-weight:800;color:#34d399;margin-top:2px;'>"+$f(totalComm)+"</div></div>"
-  +"<div style='background:#1e293b;border-radius:10px;padding:10px 12px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Credits</div><div style='font-size:17px;font-weight:800;color:#60a5fa;margin-top:2px;'>"+$c(totalCred)+"</div></div>"
+  html+="<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;'>"
+  +"<div style='background:#1e293b;border-radius:10px;padding:6px 10px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Sales</div><div style='font-size:17px;font-weight:800;color:#e2e8f0;margin-top:2px;'>"+yrSales.length+"</div></div>"
+  +"<div style='background:#1e293b;border-radius:10px;padding:6px 10px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Commission</div><div style='font-size:17px;font-weight:800;color:#34d399;margin-top:2px;'>"+$f(totalComm)+"</div></div>"
+  +"<div style='background:#1e293b;border-radius:10px;padding:6px 10px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Credits</div><div style='font-size:17px;font-weight:800;color:#60a5fa;margin-top:2px;'>"+$c(totalCred)+"</div></div>"
   +"</div>";
 
   if(yrSales.length===0){
@@ -1708,12 +1714,12 @@ function renderHist(){
     const qs=yrSales.filter(s=>s.quarter===q).sort((a,b)=>a.date<b.date?1:-1);
     const qComm=qs.reduce((a,s)=>a+s.totalComm,0);
     const qCred=qs.reduce((a,s)=>a+s.totalCredit,0);
-    const hasData=qs.length>0;
+    const hasData=qs.length>0,open=hasData&&histIsOpen(q,yrSales);
 
-    html+="<div style='margin-bottom:14px;'>"
-    +"<div style='display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;row-gap:6px;background:"+(hasData?"linear-gradient(135deg,#1e3a5f,#0f2942)":"#1a2030")+";border-radius:"+(hasData?"10px 10px 0 0":"10px")+";padding:10px 16px;border:1px solid "+(hasData?"#1e40af":"#2a3550")+";'>"
+    html+="<div style='margin-bottom:10px;'>"
+    +"<div "+(hasData?"onclick='toggleHistQ(\""+q+"\")' ":"")+"style='"+(hasData?"cursor:pointer;":"")+"display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;row-gap:6px;background:"+(hasData?"linear-gradient(135deg,#1e3a5f,#0f2942)":"#1a2030")+";border-radius:"+(open?"10px 10px 0 0":"10px")+";padding:7px 12px;border:1px solid "+(hasData?"#1e40af":"#2a3550")+";'>"
     +"<div style='display:flex;align-items:center;gap:8px;'>"
-    +"<span style='font-size:14px;font-weight:800;color:"+(hasData?"#60a5fa":"#475569")+";'>"+q+"</span>"
+    +(hasData?"<span style='font-size:11px;color:#60a5fa;'>"+(open?"▾":"▸")+"</span>":"")+"<span style='font-size:14px;font-weight:800;color:"+(hasData?"#60a5fa":"#475569")+";'>"+q+"</span>"
     +"<span style='font-size:11px;color:"+(hasData?"#94a3b8":"#374151")+";'>"+QS[q].label+"</span>"
     +"<span style='background:"+(hasData?"#0f2942":"#111827")+";border-radius:20px;padding:1px 9px;font-size:11px;color:"+(hasData?"#60a5fa":"#374151")+";font-weight:700;'>"+qs.length+"</span>"
     +"</div>"
@@ -1725,8 +1731,8 @@ function renderHist(){
       :"<span style='font-size:11px;color:#374151;font-style:italic;'>No sales</span>")
     +"</div>";
 
-    if(hasData){
-      html+="<div style='border:1px solid #1e40af;border-top:none;border-radius:0 0 10px 10px;overflow:hidden;'>";
+    if(open){
+      html+="<div style='border:1px solid #1e40af;border-top:none;border-radius:0 0 10px 10px;overflow:hidden;'><div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:1px;background:#1e293b;'>";
       qs.forEach((s,si)=>{
         const dt=new Date(s.date+"T00:00:00").toLocaleDateString("en-SG",{day:"2-digit",month:"short"});
         const isLast=si===qs.length-1;
@@ -1745,8 +1751,8 @@ function renderHist(){
             :"<span style='color:#e2e8f0;font-weight:600;"+strike+"'>"+$f(p.annualPremium)+"</span>"
               +(voided?"":" <button onclick='openAPEdit(\""+s.fid+"\","+pi+","+p.annualPremium+")' title='Edit premium' style='background:none;border:none;cursor:pointer;font-size:11px;padding:0 2px;opacity:0.55;line-height:1;vertical-align:middle;'>✏️</button>");
 
-          return "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;background:"+(voided?"#1a0f0f":"#0a1929")+";border-radius:8px;padding:8px 12px;margin-bottom:"+(pi<s.policies.length-1?"5":"0")+"px;border-left:3px solid "+(voided?"#7f1d1d":"#1e40af")+";opacity:"+(voided?"0.65":"1")+";'>"
-          +"<span style='font-size:12px;font-weight:700;color:"+(voided?"#94a3b8":"#93c5fd")+";flex:1;min-width:120px;"+strike+"'>📋 "+esc(p.product)+"</span>"
+          return "<div style='display:flex;align-items:center;flex-wrap:wrap;gap:2px 10px;background:"+(voided?"#1a0f0f":"#0a1929")+";border-radius:8px;padding:4px 8px;margin-bottom:"+(pi<s.policies.length-1?"3":"0")+"px;border-left:3px solid "+(voided?"#7f1d1d":"#1e40af")+";opacity:"+(voided?"0.65":"1")+";'>"
+          +"<span style='font-size:12px;font-weight:700;color:"+(voided?"#94a3b8":"#93c5fd")+";flex:1;min-width:100px;"+strike+"'>📋 "+esc(p.product)+"</span>"
           +"<span style='font-size:10px;color:#475569;background:#0f172a;padding:2px 7px;border-radius:4px;white-space:nowrap;flex-shrink:0;"+strike+"'>"+esc(p.term)+"</span>"
           +"<span style='font-size:11px;color:#94a3b8;white-space:nowrap;'>AP: "+apPart+"</span>"
           +"<span style='font-size:11px;white-space:nowrap;"+strike+"'>Comm: <strong style='color:"+(voided?"#6b7280":"#34d399")+";'>"+$f(p.totalComm)+"</strong></span>"
@@ -1762,23 +1768,22 @@ function renderHist(){
           +"</div>";
         }).join("");
 
-        html+="<div style='background:"+(si%2===0?"#0f172a":"#111827")+";padding:10px 14px;"+(isLast?"":"border-bottom:1px solid #1e293b;")+";'>"
-        +"<div style='display:flex;align-items:center;gap:8px;margin-bottom:"+(s.policies.length>0?"7":"0")+"px;'>"
+        html+="<div style='background:"+(si%2===0?"#0f172a":"#111827")+";padding:6px 10px;'>"
+        +"<div style='display:flex;align-items:center;gap:8px;margin-bottom:"+(s.policies.length>0?"4":"0")+"px;'>"
         +"<div style='flex:1;min-width:0;'>"
         +"<span style='font-weight:700;font-size:13px;color:#e2e8f0;'>👤 "+esc(s.clientName)+"</span>"
         +"<span style='font-size:11px;color:#64748b;margin-left:8px;'>📅 "+dt+"</span>"
         +"<span style='font-size:11px;color:#475569;margin-left:6px;'>· "+s.policies.length+" polic"+(s.policies.length!==1?"ies":"y")+"</span>"
         +"</div>"
         +"<div style='text-align:right;flex-shrink:0;'>"
-        +"<div style='font-size:10px;color:#64748b;'>Total Comm</div>"
-        +"<div style='font-size:14px;font-weight:800;color:#34d399;'>"+$f(s.totalComm)+"</div>"
+        +"<div style='font-size:14px;font-weight:800;color:#34d399;' title='Total commission'>"+$f(s.totalComm)+"</div>"
         +"</div>"
         +"<button class='btn-del' onclick='doDelSale(\""+s.fid+"\")'>✕</button>"
         +"</div>"
         +polRows
         +"</div>";
       });
-      html+="</div>";
+      html+="</div></div>";
     }
     html+="</div>";
   });
