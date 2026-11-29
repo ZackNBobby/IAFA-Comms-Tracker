@@ -499,7 +499,7 @@ async function delPipelineDB(fid){try{await deleteDoc(doc(db,COLL_PIPELINE,fid))
 function renderAll(){renderTabs();renderPage();}
 
 function renderTabs(){
-  const TABS=[["log","➕ Log Sale"],["dashboard","📈 Dashboard"],["history","📋 All Sales"],["fwd","🏢 3rd Party"],["campaigns","🎯 Campaigns"],["mdrt","🏆 MDRT / COT / TOT"],["pipeline","🚀 Pipeline"]];
+  const TABS=[["log","➕ Log Sale"],["dashboard","📈 Dashboard"],["history","📋 All Sales"],["fwd","🏢 3rd Party"],["campaigns","🎯 Campaigns"],["mdrt","🏆 MDRT / COT / TOT"],["pipeline","🚀 Pipeline"],["planner","🧮 Planner"]];
   document.getElementById("tabBar").innerHTML=TABS.map(([k,v])=>`<button class="tab-btn${tab===k?" active":""}" onclick="setTab('${k}')">${v}</button>`).join("");
 }
 
@@ -512,6 +512,7 @@ function renderPage(){
   else if(tab==="campaigns")el.innerHTML=renderCampaigns();
   else if(tab==="mdrt")el.innerHTML=renderMDRT();
   else if(tab==="pipeline")el.innerHTML=renderPipeline();
+  else if(tab==="planner")el.innerHTML=renderPlanner();
   attachAll();
 }
 
@@ -2342,6 +2343,77 @@ window.deletePipeline=fid=>{if(confirm("Remove this pipeline case?"))delPipeline
 
 function getPipPolicies(c){return(c.policies&&c.policies.length)?c.policies:[{product:c.product||"",term:c.term||"",estPremium:c.estPremium||""}];}
 function pipCaseEst(c){const ps=getPipPolicies(c);return ps.reduce((a,p)=>{const e=pipEstimate(p.product,p.term,p.estPremium);const rC=(p.riders||[]).reduce((s,r)=>{const rd=getRiderRate(r.name,r.riderTerm);const rp=parseFloat(r.premium)||0;return{comm:s.comm+(rd&&rp?rp*rd.y/100:0),credit:s.credit+(rd&&rp?rp*rd.c:0)};},{comm:0,credit:0});return{comm:a.comm+e.comm+rC.comm,credit:a.credit+e.credit+rC.credit,ap:a.ap+(parseFloat(p.estPremium)||0)};},{comm:0,credit:0,ap:0});}
+
+// ── QUARTER PLANNER (Invest Flex VS1 what-if) ──
+let plQ=null;
+function plRates(){
+  const vs1=PROD["Invest Flex (VS1)"].terms;
+  const t10=vs1.find(t=>t.l.startsWith("10yr")),t15=vs1.find(t=>t.l.startsWith("15yr"));
+  return{c10:t10.c,y10:t10.y/100,c15:t15.c,y15:t15.y/100};
+}
+function plOutcome(b,p15,p10){
+  const r=plRates();
+  const tm=b.tm+p15*r.y15+p10*r.y10,tc=b.tc+p15*r.c15+p10*r.c10;
+  const tier=getTier(tc),eb=tm>=3000?tm*0.25:0,qb=tm*tier.bonus/100;
+  return{tm,tc,tier,eb,qb,total:tm+eb+qb};
+}
+function plSolve(b,T,p15fixed,mode){
+  // smallest extra premium (steps of $100) so total >= T. mode "15" or "10" = which product is added
+  for(let p=0;p<=2000000;p+=100){
+    const o=mode==="15"?plOutcome(b,p15fixed+p,0):plOutcome(b,p15fixed,p);
+    if(o.total>=T)return p;
+  }
+  return null;
+}
+function plCalc(){
+  const b=window._plBase;if(!b)return;
+  const g=id=>Math.max(0,parseFloat(document.getElementById(id).value)||0);
+  const p15=g("plP15"),p10=g("plP10"),T=g("plT");
+  const o=plOutcome(b,p15,p10);
+  const need15=plSolve(b,T,0,"15"),need10=plSolve(b,T,0,"10"),mixNeed=plSolve(b,T,p15,"10");
+  const f=n=>n==null?"—":$f(n);
+  const ok=o.total>=T;
+  document.getElementById("plOut").innerHTML=
+    `<div class="card"><div style="font-size:13px;font-weight:700;color:#60a5fa;margin-bottom:8px;">📈 If you close these</div>
+    <div style="font-size:12px;color:#94a3b8;line-height:1.9;">Total credits: <strong style="color:#e2e8f0;">${$c(o.tc)}</strong> · Tier: <strong style="color:#34d399;">${o.tier.bonus}%</strong><br>
+    Base commission: <strong style="color:#e2e8f0;">${$f(o.tm)}</strong><br>
+    Quarterly bonus (${o.tier.bonus}%): <strong style="color:#a78bfa;">${$f(o.qb)}</strong> · Easy Bonus (25%): <strong style="color:#f59e0b;">${$f(o.eb)}</strong></div>
+    <div style="font-size:22px;font-weight:900;color:${ok?"#34d399":"#fbbf24"};margin-top:8px;">${$f(o.total)}</div>
+    <div style="font-size:11px;color:#64748b;">${ok?"✅ Target reached":"Short by "+$f(T-o.total)}</div></div>
+    <div class="card"><div style="font-size:13px;font-weight:700;color:#f59e0b;margin-bottom:8px;">🎯 To reach ${$f(T)} total</div>
+    <div style="font-size:12px;color:#94a3b8;line-height:1.9;">MIP 15 only: <strong style="color:#e2e8f0;">${need15==null?"—":$f(need15)+" more premium"}</strong><br>
+    MIP 10 only: <strong style="color:#e2e8f0;">${need10==null?"—":$f(need10)+" more premium"}</strong>
+    ${p15>0?`<br>After ${$f(p15)} MIP 15, MIP 10 still needed: <strong style="color:#e2e8f0;">${mixNeed==null?"—":$f(mixNeed)}</strong>`:""}</div></div>`;
+}
+function renderPlanner(){
+  const q=plQ||activeQ,r=plRates();
+  const ys=sales.filter(s=>s.date.startsWith(String(selYear)));
+  const yrGI=giSales.filter(s=>s.date.startsWith(String(selYear)));
+  const qd=getQD(ys,q,yrGI);
+  window._plBase={tm:qd.tm,tc:qd.tc};
+  const nt=TIERS.find(t=>t.min>qd.tc),top=TIERS[TIERS.length-1];
+  const row=(t)=>{const left=Math.max(0,t.min-qd.tc);return left===0?`<div style="font-size:12px;color:#34d399;margin-bottom:6px;">✅ ${t.bonus}% tier reached</div>`
+    :`<div style="font-size:12px;color:#94a3b8;margin-bottom:6px;"><strong style="color:#fbbf24;">${$c(left)}</strong> credits to ${t.bonus}% (${$c(t.min)}) → MIP 15: <strong style="color:#e2e8f0;">${$f(Math.ceil(left/r.c15))}</strong> · MIP 10: <strong style="color:#e2e8f0;">${$f(Math.ceil(left/r.c10))}</strong></div>`;};
+  const qBtns=Object.keys(QS).map(k=>`<button class="q-btn${q===k?" active":""}" onclick="setPQ('${k}')">${k}</button>`).join("");
+  const inp="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:15px;";
+  setTimeout(plCalc,0);
+  return `<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">${qBtns}</div>
+  <div style="font-size:13px;color:#94a3b8;margin-bottom:12px;">${selYear} · ${QS[q].label} · Bonus paid in <span style="color:#60a5fa;font-weight:700;">${QS[q].payout}</span></div>
+  <div class="card"><div style="font-size:13px;font-weight:700;color:#60a5fa;margin-bottom:8px;">📍 So far this quarter</div>
+  <div style="font-size:12px;color:#94a3b8;line-height:1.9;">Credits: <strong style="color:#e2e8f0;">${$c(qd.tc)}</strong> · Tier: <strong style="color:#34d399;">${qd.tier.bonus}%</strong><br>
+  Base commission: <strong style="color:#e2e8f0;">${$f(qd.tm)}</strong> · Bonuses: <strong style="color:#a78bfa;">${$f(qd.tb)}</strong></div>
+  <div style="font-size:22px;font-weight:900;color:#fbbf24;margin-top:8px;">${$f(qd.tm+qd.tb)}</div><div style="font-size:11px;color:#64748b;">Earned so far (commission + bonuses)</div></div>
+  <div class="card"><div style="font-size:13px;font-weight:700;color:#f59e0b;margin-bottom:8px;">🧗 Shortfall (Invest Flex VS1: MIP 15 = ${r.c15}× credits, MIP 10 = ${r.c10}×)</div>
+  ${nt?row(nt):""}${nt&&nt!==top?row(top):""}${!nt?`<div style="font-size:12px;color:#34d399;">✅ Top tier reached</div>`:""}</div>
+  <div class="card"><div style="font-size:13px;font-weight:700;color:#60a5fa;margin-bottom:10px;">🧮 What if I close…</div>
+  <div style="font-size:11px;color:#64748b;margin-bottom:4px;">MIP 15 annual premium ($)</div><input id="plP15" type="number" inputmode="decimal" placeholder="0" oninput="plCalc()" style="${inp}margin-bottom:10px;">
+  <div style="font-size:11px;color:#64748b;margin-bottom:4px;">MIP 10 annual premium ($)</div><input id="plP10" type="number" inputmode="decimal" placeholder="0" oninput="plCalc()" style="${inp}margin-bottom:10px;">
+  <div style="font-size:11px;color:#64748b;margin-bottom:4px;">Target total for the quarter ($)</div><input id="plT" type="number" inputmode="decimal" value="25000" oninput="plCalc()" style="${inp}"></div>
+  <div id="plOut"></div>
+  <div style="font-size:10px;color:#475569;margin:6px 0 16px;">Uses base Invest Flex (VS1) rates only. Riders, GST and Easy Bonus follow the tracker's own rules. Total = commission + quarterly bonus + 25% Easy Bonus (once commission ≥ $3,000).</div>`;
+}
+window.setPQ=k=>{plQ=k;document.getElementById("app").innerHTML=renderPlanner();attachAll();};
+window.plCalc=plCalc;
 
 function renderPipeline(){
   const now=Date.now();
