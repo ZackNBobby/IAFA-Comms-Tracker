@@ -439,8 +439,9 @@ function getYearTotals(yr,noGI){
     const tm=qIncome+qGI;
     const tc=qs.reduce((a,s)=>a+s.totalCredit,0);
     const tier=getTier(tc);
-    const eb=tm>=3000?tm*0.25:0;
-    const qb=tm*tier.bonus/100;
+    // GI is base commission only — no bonuses on it, so bonuses use Income commission alone
+    const eb=qIncome>=3000?qIncome*0.25:0;
+    const qb=qIncome*tier.bonus/100;
     incomeComm+=qIncome;giComm+=qGI;totalBonus+=eb+qb;
   });
   const totalComm=incomeComm+giComm;
@@ -1682,7 +1683,7 @@ function renderDash(){
   +"<div style='background:linear-gradient(135deg,#7c2d12,#c2410c,#ea580c);border-radius:12px;padding:12px;border:1px solid #f97316;box-shadow:0 0 20px rgba(249,115,22,0.18);text-align:center;'><div style='font-size:11px;color:#fed7aa;font-weight:600;'>💰 Income Commission</div><div id='dash-income-val' style='font-size:22px;font-weight:900;color:#fff;margin-top:4px;'>"+$f(qd.tm)+"</div><div style='font-size:11px;color:#fdba74;margin-top:3px;'>"+QS[activeQ].label+"</div></div>"
   +"<div style='background:linear-gradient(135deg,#071510,#0a2218,#0d2b1a);border-radius:12px;padding:12px;border:1px solid #166534;box-shadow:0 0 16px rgba(52,211,153,0.1);text-align:center;'><div style='font-size:11px;color:#86efac;font-weight:600;'>🏢 FWD Commission</div><div style='font-size:22px;font-weight:900;color:#34d399;margin-top:4px;'>"+$f(fwdQTotal)+"</div><div style='font-size:11px;color:#7a8fa6;margin-top:3px;'>"+fwdQ.length+" sale"+(fwdQ.length!==1?"s":"")+"</div></div>"
   +"<div class='dash-stat-card' style='padding:12px;'><div class='lbl' style='text-align:center;'>🏆 Qtr Bonus ("+qd.tier.bonus+"%)</div><div class='kpi' style='color:#a78bfa;font-size:22px;'>"+$f(qd.qb)+"</div></div>"
-  +"<div class='dash-stat-card' style='padding:12px;'><div class='lbl' style='text-align:center;'>🎉 Easy Bonus (25%)</div><div class='kpi' style='color:"+(qd.tm>=3000?"#f59e0b":"#8099b0")+";font-size:22px;'>"+(qd.tm>=3000?$f(qd.eb):"Not reached")+"</div></div>"
+  +"<div class='dash-stat-card' style='padding:12px;'><div class='lbl' style='text-align:center;'>🎉 Easy Bonus (25%)</div><div class='kpi' style='color:"+(qd.bm>=3000?"#f59e0b":"#8099b0")+";font-size:22px;'>"+(qd.bm>=3000?$f(qd.eb):"Not reached")+"</div></div>"
   +"</div>"
   // Row 2: 3 cards — Total Credits · Bonus Payable · Qtr Total Earned
   +"<div class='stat-row2'>"
@@ -1691,7 +1692,7 @@ function renderDash(){
   +"<div style='background:linear-gradient(135deg,#1a103c,#1e1250,#231558);border-radius:12px;padding:12px;border:1px solid #7c3aed;box-shadow:0 0 18px rgba(124,58,237,0.15);text-align:center;'><div style='font-size:11px;color:#c4b5fd;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:3px;'>⚡ Qtr Total Earned</div><div style='font-size:22px;font-weight:900;color:#a78bfa;margin-top:4px;'>"+$f(qd.tm+fwdQTotal+qd.tb)+"</div><div style='font-size:11px;color:#8099b0;margin-top:2px;'>Inc + FWD + Bonuses</div></div>"
   +"</div>"
   // Easy Bonus progress + Credit Tier progress
-  +"<div class='card'><div style='font-size:13px;font-weight:700;color:#f59e0b;margin-bottom:8px;'>🎉 Easy Bonus Progress</div><div class='prog-wrap'><div class='prog-bar pb-candy' style='width:"+Math.min(100,(qd.tm/3000)*100)+"%'></div></div><div style='font-size:13px;color:#b0c4d4;margin-top:6px;'>"+$f(qd.tm)+" / $3,000.00 "+(qd.tm>=3000?"✅ Unlocked!":"· "+$f(3000-qd.tm)+" more to unlock")+"</div></div>"
+  +"<div class='card'><div style='font-size:13px;font-weight:700;color:#f59e0b;margin-bottom:8px;'>🎉 Easy Bonus Progress</div><div class='prog-wrap'><div class='prog-bar pb-candy' style='width:"+Math.min(100,(qd.bm/3000)*100)+"%'></div></div><div style='font-size:13px;color:#b0c4d4;margin-top:6px;'>"+$f(qd.bm)+" / $3,000.00 "+(qd.bm>=3000?"✅ Unlocked!":"· "+$f(3000-qd.bm)+" more to unlock")+"</div></div>"
   +"<div class='card' style='margin-bottom:16px;'>"
   +"<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;'>"
   +"<div style='font-size:13px;font-weight:700;color:#60a5fa;'>📊 Credit Tier Progress</div>"
@@ -1710,13 +1711,14 @@ function renderDash(){
 function getQD(ys,q,giYs=[]){
   const qs=ys.filter(s=>s.quarter===q);
   const gqs=giYs.filter(s=>s.quarter===q);
-  const tm=qs.reduce((a,s)=>a+s.totalComm,0)+gqs.reduce((a,s)=>a+s.totalComm,0);
+  const bm=qs.reduce((a,s)=>a+s.totalComm,0);   // Income commission — the only part bonuses are paid on
+  const tm=bm+gqs.reduce((a,s)=>a+s.totalComm,0);   // Income + GI (GI is base commission only, no bonus)
   const bc=qs.reduce((a,s)=>a+s.baseComm,0);
   const tc=qs.reduce((a,s)=>a+s.totalCredit,0);
   const tier=getTier(tc);
-  const eb=tm>=3000?tm*0.25:0;
-  const qb=tm*tier.bonus/100;
-  return{tm,bc,tc,tier,eb,qb,tb:eb+qb};
+  const eb=bm>=3000?bm*0.25:0;
+  const qb=bm*tier.bonus/100;
+  return{tm,bm,bc,tc,tier,eb,qb,tb:eb+qb};
 }
 
 let histOpen={};
@@ -2551,7 +2553,7 @@ function renderPlanner(){
   const ys=sales.filter(s=>s.date.startsWith(String(selYear)));
   const yrGI=giSales.filter(s=>s.date.startsWith(String(selYear)));
   const qd=getQD(ys,q,yrGI);
-  window._plBase={tm:qd.tm,tc:qd.tc};
+  window._plBase={tm:qd.bm,tc:qd.tc};   // bonuses are on Income commission only (GI excluded)
   const qBtns=Object.keys(QS).map(k=>`<button class="q-btn${q===k?" active":""}" onclick="setPQ('${k}')">${k}</button>`).join("");
   const inp="width:100%;box-sizing:border-box;padding:7px 9px;border-radius:9px;border:1px solid #334155;background:#0f172a;color:#e2e8f0;font-size:14px;";
   const lb="font-size:10px;color:#64748b;margin-bottom:3px;";
