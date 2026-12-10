@@ -28,6 +28,16 @@ button,input,select{font-family:inherit;}
 .tab-btn.active::before{content:'';position:absolute;inset:-1px;padding:1.5px;background:conic-gradient(from var(--borderAngle),#2dd4bf 0deg,transparent 50deg,transparent 155deg,#a78bfa 180deg,transparent 230deg,transparent 340deg,#2dd4bf 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;border-radius:4px 4px 0 0;animation:borderSpin 2s linear infinite;pointer-events:none;}
 .tab-btn:hover:not(.active){color:#7ab8b0;border-bottom-color:rgba(20,184,166,0.3);}
 .content{padding:20px 24px;max-width:960px;margin:0 auto;}
+.pip-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px;}
+.pip-cell{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px 6px;text-align:center;}
+.pip-cell-total{background:linear-gradient(135deg,rgba(120,80,0,0.45),rgba(30,41,59,0.9));border-color:rgba(251,191,36,0.5);}
+@media(max-width:700px){.pip-sum{grid-template-columns:repeat(2,minmax(0,1fr));}.pip-cell-total{grid-column:1/-1;}}
+.pip-new-btn{position:relative;overflow:hidden;width:100%;padding:14px;margin-bottom:14px;border-radius:12px;border:1px solid rgba(251,191,36,0.8);background:linear-gradient(135deg,#c2410c,#f97316 55%,#fb923c);color:#fff;font-weight:800;font-size:16px;letter-spacing:0.02em;cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,0.35);animation:pipPulse 2.2s ease-in-out infinite;}
+.pip-new-btn::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,0.45),transparent);transform:skewX(-20deg);animation:pipShine 2.8s ease-in-out infinite;}
+.pip-new-btn:hover{filter:brightness(1.1);transform:translateY(-1px);}
+@keyframes pipPulse{0%,100%{box-shadow:0 0 0 0 rgba(249,115,22,0.55),0 4px 14px rgba(249,115,22,0.25);}50%{box-shadow:0 0 0 9px rgba(249,115,22,0),0 4px 22px rgba(249,115,22,0.5);}}
+@keyframes pipShine{0%{left:-60%;}55%,100%{left:130%;}}
+@media(prefers-reduced-motion:reduce){.pip-new-btn,.pip-new-btn::after{animation:none;}}
 .pip-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;}
 @media(max-width:760px){.pip-grid{grid-template-columns:1fr;}}
 .pip-note{display:block;width:100%;box-sizing:border-box;margin-top:6px;background:rgba(0,0,0,0.25);border:1px solid #334155;border-radius:8px;color:#f1f5f9;font:inherit;font-size:13px;padding:6px 8px;resize:vertical;line-height:1.4;}
@@ -2714,32 +2724,33 @@ function renderPipeline(){
   +"</div></div>";
   {
     const b=pb.byQ[activeQ],TOP=TIERS[TIERS.length-1].min;
-    const tickHtml=TIERS.filter(t=>t.min>0).map(t=>"<div style='position:absolute;top:0;bottom:0;left:"+(t.min/TOP*100)+"%;width:1px;background:rgba(255,255,255,0.28);'></div>").join("");
+    const tickHtml=TIERS.filter(t=>t.min>0).map(t=>"<div style='position:absolute;top:0;bottom:0;left:"+(t.min/TOP*100)+"%;width:2px;background:rgba(255,255,255,0.35);'></div>").join("");
     const nPipe=b.cases;
-    html+="<div style='margin-top:10px;padding-top:8px;border-top:1px solid #1e293b;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:4px 16px;'><div>"
-    +"<div style='font-size:13px;color:#e2e8f0;margin-bottom:4px;'>📊 "+activeQ+" Bonus Tier <span style='color:#a78bfa;font-weight:700;'>"+b.tierNow.bonus+"%</span> → <span style='color:#34d399;font-weight:700;'>"+b.tierProj.bonus+"%</span> <span style='color:#cbd5e1;'>· "+$c(b.tcNow)+" → "+$c(b.tcProj)+" credits</span></div>"
-    +"<div style='background:rgba(0,0,0,0.35);border-radius:6px;height:10px;overflow:hidden;position:relative;margin-bottom:4px;'>"
-    +"<div style='position:absolute;left:0;top:0;height:100%;background:rgba(167,139,250,0.3);border-radius:6px;width:"+Math.min(100,b.tcProj/TOP*100)+"%;'></div>"
-    +"<div style='position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#7c3aed,#a78bfa);border-radius:6px;width:"+Math.min(100,b.tcNow/TOP*100)+"%;'></div>"
-    +tickHtml+"</div></div><div>"
-    +"<div style='font-size:13px;color:#e2e8f0;margin-bottom:4px;'>🎉 "+activeQ+" Easy Bonus <span style='color:#f59e0b;font-weight:700;'>"+$f(b.bmNow)+"</span> → <span style='color:#34d399;font-weight:700;'>"+$f(b.bmProj)+"</span> <span style='color:#cbd5e1;'>/ $3,000"+(b.bmProj>=3000?" ✅ unlocked":"")+"</span></div>"
-    +"<div style='background:rgba(0,0,0,0.35);border-radius:6px;height:10px;overflow:hidden;position:relative;'>"
-    +"<div style='position:absolute;left:0;top:0;height:100%;background:rgba(245,158,11,0.25);border-radius:6px;width:"+Math.min(100,b.bmProj/3000*100)+"%;'></div>"
-    +"<div style='position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#d97706,#f59e0b);border-radius:6px;width:"+Math.min(100,b.bmNow/3000*100)+"%;'></div>"
-    +"</div></div>"
-    +"<div style='grid-column:1/-1;font-size:12px;color:#cbd5e1;'>"+activeQ+" bonus "+$f(b.bonusNow)+" now → <strong style='color:#fbbf24;'>"+$f(b.bonusProj)+"</strong> if all "+nPipe+" open case"+(nPipe===1?"":"s")+" close. Cases with no Target Quarter count towards "+activeQ+".</div>"
+    const bar=(now,proj,max,c1,c2,lite,ticks)=>"<div style='background:rgba(0,0,0,0.4);border-radius:8px;height:12px;overflow:hidden;position:relative;'>"
+      +"<div style='position:absolute;left:0;top:0;height:100%;background:"+lite+";width:"+Math.min(100,proj/max*100)+"%;'></div>"
+      +"<div style='position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,"+c1+","+c2+");width:"+Math.min(100,now/max*100)+"%;'></div>"+(ticks||"")+"</div>";
+    const head=(l,r)=>"<div style='display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;'><span style='font-size:14px;font-weight:700;color:#f1f5f9;'>"+l+"</span><span style='font-size:14px;font-weight:800;'>"+r+"</span></div>";
+    const cap=t=>"<div style='font-size:12px;color:#cbd5e1;margin-top:5px;'>"+t+"</div>";
+    html+="<div style='margin-top:14px;padding-top:14px;border-top:1px solid #1e293b;display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px 28px;'>"
+    +"<div>"+head("📊 "+activeQ+" Bonus Tier","<span style='color:#a78bfa;'>"+b.tierNow.bonus+"%</span> <span style='color:#cbd5e1;'>→</span> <span style='color:#34d399;'>"+b.tierProj.bonus+"%</span>")
+      +bar(b.tcNow,b.tcProj,TOP,"#7c3aed","#a78bfa","rgba(167,139,250,0.3)",tickHtml)
+      +cap($c(b.tcNow)+" → <b style='color:#f1f5f9;'>"+$c(b.tcProj)+"</b> credits")+"</div>"
+    +"<div>"+head("🎉 "+activeQ+" Easy Bonus (25%)","<span style='color:#34d399;'>"+(b.bmProj>=3000?"✅ Unlocked":"Not yet")+"</span>")
+      +bar(b.bmNow,b.bmProj,3000,"#d97706","#f59e0b","rgba(245,158,11,0.3)")
+      +cap($f(b.bmNow)+" → <b style='color:#f1f5f9;'>"+$f(b.bmProj)+"</b> of $3,000 target")+"</div>"
+    +"<div style='grid-column:1/-1;font-size:13px;color:#e2e8f0;background:rgba(0,0,0,0.25);border-radius:10px;padding:8px 12px;'>"+activeQ+" bonus: <b>"+$f(b.bonusNow)+"</b> now → <b style='color:#fbbf24;'>"+$f(b.bonusProj)+"</b> if all "+nPipe+" open case"+(nPipe===1?"":"s")+" close <span style='color:#cbd5e1;'>· cases with no Target Quarter count towards "+activeQ+"</span></div>"
     +"</div>";
   }
   html+="</div>";
 
   // ── Summary strip (one slim row) ──
-  const cell=(l,v,c,sub)=>"<div style='flex:1 1 30%;min-width:112px;text-align:center;padding:2px 4px;'><div style='font-size:11px;color:#cbd5e1;text-transform:uppercase;'>"+l+"</div><div style='font-size:17px;font-weight:900;color:"+c+";'>"+v+"</div>"+(sub?"<div style='font-size:11px;color:#cbd5e1;'>"+sub+"</div>":"")+"</div>";
-  html+="<div style='display:flex;flex-wrap:wrap;gap:4px;background:#1e293b;border-radius:12px;padding:8px;border:1px solid #334155;margin-bottom:10px;'>"
-  +cell("Cases",allCases.length,"#e2e8f0")
+  const cell=(l,v,c,sub,cls)=>"<div class='pip-cell"+(cls?" "+cls:"")+"'><div style='font-size:11px;color:#cbd5e1;text-transform:uppercase;letter-spacing:0.04em;'>"+l+"</div><div style='font-size:20px;font-weight:900;color:"+c+";margin-top:2px;'>"+v+"</div><div style='font-size:11px;color:#cbd5e1;min-height:14px;'>"+(sub||"")+"</div></div>";
+  html+="<div class='pip-sum'>"
+  +cell("Cases",allCases.length,"#f1f5f9")
   +cell("Total AP",$f(totalPipeVal),"#60a5fa")
   +cell("Base Comm",$f(totalPipeComm),"#34d399","no bonus")
   +cell("+ Bonus",$f(pb.extra),"#a78bfa","tier + easy")
-  +cell("Total",$f(totalPipeComm+pb.extra),"#fbbf24","if all close")
+  +cell("Total",$f(totalPipeComm+pb.extra),"#fbbf24","if all close","pip-cell-total")
   +"</div>";
 
   // ── Base commission check (no bonus) — every policy, so you can verify by hand ──
@@ -2942,7 +2953,7 @@ function renderPipeline(){
 }
 
 function buildPipForm(){
-  if(!pipFormOpen)return "<button onclick='togglePipForm()' style='width:100%;padding:9px;margin-bottom:10px;border-radius:10px;border:1px dashed #1e40af;background:rgba(30,64,175,0.12);color:#60a5fa;font-weight:700;font-size:15px;cursor:pointer;'>＋ New Pipeline Case</button>";
+  if(!pipFormOpen)return "<button class='pip-new-btn' onclick='togglePipForm()'>＋ New Pipeline Case</button>";
   let html="<div style='background:linear-gradient(135deg,#0f172a,#1a2035);border-radius:14px;padding:16px;border:1px solid #1e40af;margin-bottom:14px;'>"
   +"<div style='font-size:16px;font-weight:700;color:#60a5fa;margin-bottom:12px;'>＋ New Pipeline Case</div>"
   +"<label style='font-size:13px;color:#e2e8f0;'>Client Name</label>"
