@@ -575,6 +575,27 @@ function renderPage(){
   attachAll();
 }
 
+// Re-draw the page but keep the cursor in the box you are typing in (so you can type 6000 in one go)
+function renderPageKeepFocus(){
+  const app=document.getElementById("app");
+  const ae=document.activeElement;
+  let idx=-1,s0=null,s1=null;
+  if(app&&ae&&app.contains(ae)&&/^(INPUT|TEXTAREA)$/.test(ae.tagName)){
+    idx=[...app.querySelectorAll("input,textarea")].indexOf(ae);
+    try{s0=ae.selectionStart;s1=ae.selectionEnd;}catch(e){}   // number boxes don't expose a cursor position
+  }
+  renderPage();
+  if(idx>=0){
+    const el=[...app.querySelectorAll("input,textarea")][idx];
+    if(el){
+      el.focus();
+      try{
+        if(s0!==null)el.setSelectionRange(s0,s1);
+        else{const t=el.type;el.type="text";const n=el.value.length;el.setSelectionRange(n,n);el.type=t;}   // number boxes: put the cursor at the end
+      }catch(e){}
+    }
+  }
+}
 function renderLog(){const shell=document.getElementById("logShell");if(shell)shell.innerHTML=buildLog();}
 
 function buildLog(){
@@ -2410,7 +2431,7 @@ window.closePipForm=()=>{resetPipForm();renderPage();};
 window.setPipFilter=f=>{pipFilter=f;renderPage();};
 window.setPipPolTerm=(i,v)=>{pipForm.pols[i].term=v;renderPage();};
 window.setPipPolUpgrade=(i,v)=>{pipForm.pols[i].isUpgrade=v;renderPage();};
-window.setPipPolPrem=(i,v)=>{pipForm.pols[i].estPremium=v;renderPage();};
+window.setPipPolPrem=(i,v)=>{if(pipForm.pols[i].estPremium===v)return;pipForm.pols[i].estPremium=v;renderPageKeepFocus();};   // same value (e.g. just typed a ".") = nothing to redraw
 window.setPipStage=s=>{pipForm.stage=s;renderPage()};
 window.setPipFormStr=(k,v)=>{pipForm[k]=v;};
 window.setPipTargetQ=v=>{pipForm.targetQ=v;renderPage();};
@@ -2440,7 +2461,7 @@ window.cancelFollowUp=()=>{followPid=null;pipFollowNote="";renderPage();};
 window.setPipFollowNote=v=>{pipFollowNote=v;};
 window.startClosePipeline=fid=>{closingPid=fid;followPid=null;pipClosePols={};renderPage();};
 window.cancelClosePipeline=()=>{closingPid=null;pipClosePols={};renderPage();};
-window.setPipClosePolPrem=(i,v)=>{pipClosePols[i]={...pipClosePols[i]||{},premium:v};renderPage();};
+window.setPipClosePolPrem=(i,v)=>{if((pipClosePols[i]||{}).premium===v)return;pipClosePols[i]={...pipClosePols[i]||{},premium:v};renderPageKeepFocus();};
 window.setPipClosePolTerm=(i,v)=>{pipClosePols[i]={...pipClosePols[i]||{},term:v};renderPage();};
 window.setPipClosePolUpgrade=(i,v)=>{pipClosePols[i]={...pipClosePols[i]||{},isUpgrade:v};renderPage();};
 window.deletePipeline=fid=>{if(confirm("Remove this pipeline case?"))delPipelineDB(fid);};
