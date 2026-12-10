@@ -28,6 +28,20 @@ button,input,select{font-family:inherit;}
 .tab-btn.active::before{content:'';position:absolute;inset:-1px;padding:1.5px;background:conic-gradient(from var(--borderAngle),#2dd4bf 0deg,transparent 50deg,transparent 155deg,#a78bfa 180deg,transparent 230deg,transparent 340deg,#2dd4bf 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;border-radius:4px 4px 0 0;animation:borderSpin 2s linear infinite;pointer-events:none;}
 .tab-btn:hover:not(.active){color:#7ab8b0;border-bottom-color:rgba(20,184,166,0.3);}
 .content{padding:20px 24px;max-width:960px;margin:0 auto;}
+.btn-alive{position:relative;overflow:hidden;font-size:18px !important;font-weight:800 !important;padding-top:14px !important;padding-bottom:14px !important;animation:aliveGlow 2.4s ease-in-out infinite;}
+.btn-alive .alive-txt{display:inline-block;animation:aliveFloat 2.4s ease-in-out infinite;text-shadow:0 1px 3px rgba(0,0,0,0.35);}
+.btn-alive::after{content:"";position:absolute;top:0;left:-60%;width:40%;height:100%;background:linear-gradient(100deg,transparent,rgba(255,255,255,0.4),transparent);transform:skewX(-20deg);animation:pipShine 3s ease-in-out infinite;pointer-events:none;}
+.btn-alive{--glow:245,158,11;}
+.btn-alive-teal{--glow:20,184,166;}
+.zb-table{border-collapse:separate !important;border-spacing:0;}
+.zb-table th{background:#1e4976;color:#f1f5f9 !important;padding:8px 6px !important;font-size:12px !important;}
+.zb-table th:first-child{border-radius:8px 0 0 8px;}.zb-table th:last-child{border-radius:0 8px 8px 0;}
+.zb-table tr.zb-r1 td{background:rgba(51,100,150,0.28);}
+.zb-table tr.zb-r0 td{background:rgba(8,16,28,0.65);}
+.zb-table tr.zb-tot td{background:rgba(251,191,36,0.14);border-top:2px solid rgba(251,191,36,0.5);padding-top:8px !important;padding-bottom:8px !important;}
+@keyframes aliveFloat{0%,100%{transform:translateY(2px) scale(1);}50%{transform:translateY(-3px) scale(1.06);}}
+@keyframes aliveGlow{0%,100%{box-shadow:0 0 0 0 rgba(var(--glow,52,211,153),0.5),0 4px 14px rgba(var(--glow,52,211,153),0.2);}50%{box-shadow:0 0 0 9px rgba(var(--glow,52,211,153),0),0 4px 22px rgba(var(--glow,52,211,153),0.45);}}
+@media(prefers-reduced-motion:reduce){.btn-alive,.btn-alive .alive-txt,.btn-alive::after{animation:none;}}
 .pip-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px;}
 .pip-cell{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px 6px;text-align:center;}
 .pip-cell-total{background:linear-gradient(135deg,rgba(120,80,0,0.45),rgba(30,41,59,0.9));border-color:rgba(251,191,36,0.5);}
@@ -712,7 +726,7 @@ function buildLog(){
   +"</div>"
   +"</div>":"")
   +"<div class='val-err' id='valErr'>⚠️ Please fill in all required fields highlighted in red.</div>"
-  +"<button class='btn-pri' onclick='doAddSale()'>💰 Close Deal!</button>"
+  +"<button class='btn-pri btn-alive' onclick='doAddSale()'><span class='alive-txt'>💰 Close Deal!</span></button>"
   +"</div>";
 }
 
@@ -767,7 +781,7 @@ function buildGIForm(){
   +"</div>":"")
   +"</div>"
   +"<div class='val-err' id='giValErr'>⚠️ Please fill in all required fields.</div>"
-  +"<button class='btn-pri' style='background:linear-gradient(90deg,#0d9488 50%,#14b8a6 50%);background-size:210%;background-position:right center;' onclick='doAddGISale()'>✅ Add GI Sale</button>"
+  +"<button class='btn-pri btn-alive btn-alive-teal' style='background:linear-gradient(90deg,#0d9488 50%,#14b8a6 50%);background-size:210%;background-position:right center;' onclick='doAddGISale()'><span class='alive-txt'>✅ Add GI Sale</span></button>"
   +"</div>"
   +recentHtml;
 }
@@ -1943,7 +1957,7 @@ function renderGI(){
   +"<div class='mc'><div class='ml'>Commission</div><div class='mv' style='color:#2dd4bf;font-size:15px;'>"+$f(comm)+"</div></div>"
   +"</div></div>":"")
   +"<div class='val-err' id='giValErr'>⚠️ Please fill in all required fields.</div>"
-  +"<button class='btn-pri' style='background:linear-gradient(135deg,#0f766e,#0d9488);' onclick='doAddGISale()'>✅ Add GI Sale</button>"
+  +"<button class='btn-pri btn-alive btn-alive-teal' style='background:linear-gradient(135deg,#0f766e,#0d9488);' onclick='doAddGISale()'><span class='alive-txt'>✅ Add GI Sale</span></button>"
   +"</div>"
   +recentHtml;
 }
@@ -2755,7 +2769,7 @@ function renderPipeline(){
 
   // ── Base commission check (no bonus) — every policy, so you can verify by hand ──
   if(allCases.length>0){
-    let rows="",tAP=0,tBase=0,tComm=0,tCred=0;
+    let zi=0,rows="",tAP=0,tBase=0,tComm=0,tCred=0;
     allCases.forEach(c=>getPipPolicies(c).forEach(pl=>{
       const e=pipEstimate(pl.product,pl.term,pl.estPremium,pl.isUpgrade);
       let rc=0,rcr=0,rtxt="";
@@ -2763,7 +2777,7 @@ function renderPipeline(){
       const ap=parseFloat(pl.estPremium)||0;
       if(!pl.product&&!ap)return;
       tAP+=ap;tBase+=e.base;tComm+=e.comm+rc;tCred+=e.credit+rcr;
-      rows+="<tr><td style='padding:3px 4px;color:#e2e8f0;'>"+esc(c.clientName)+"<div style='font-size:11px;color:#cbd5e1;'>"+esc(pl.product||"—")+(pl.term?" · "+esc(pl.term):"")+(rtxt?"<br>riders:"+rtxt:"")+"</div></td>"
+      rows+="<tr class='"+(zi++%2?"zb-r1":"zb-r0")+"'><td style='padding:3px 4px;color:#e2e8f0;'>"+esc(c.clientName)+"<div style='font-size:11px;color:#cbd5e1;'>"+esc(pl.product||"—")+(pl.term?" · "+esc(pl.term):"")+(rtxt?"<br>riders:"+rtxt:"")+"</div></td>"
       +"<td style='text-align:right;padding:3px 4px;'>"+$f(ap)+(e.base&&Math.abs(e.base-ap)>0.005?"<div style='font-size:11px;color:#cbd5e1;'>÷1.09 = "+$f(e.base)+"</div>":"")+"</td>"
       +"<td style='text-align:right;padding:3px 4px;'>"+(e.rate||0)+"%</td>"
       +"<td style='text-align:right;padding:3px 4px;color:#34d399;font-weight:700;'>"+$f(e.comm+rc)+"</td>"
@@ -2771,10 +2785,10 @@ function renderPipeline(){
     }));
     html+="<details open style='background:rgba(15,23,42,0.6);border:1px solid #1e293b;border-radius:12px;padding:6px 10px;margin-bottom:10px;'>"
     +"<summary style='cursor:pointer;font-size:14px;font-weight:700;color:#e2e8f0;'>🧮 Base commission if all close (no bonus) — check by hand</summary>"
-    +"<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;font-size:13px;color:#e2e8f0;margin-top:6px;'>"
-    +"<tr style='color:#cbd5e1;font-size:12px;'><th style='text-align:left;padding:2px 4px;'>Client / Policy</th><th style='text-align:right;padding:2px 4px;'>Premium</th><th style='text-align:right;padding:2px 4px;'>Rate</th><th style='text-align:right;padding:2px 4px;'>Base Comm</th><th style='text-align:right;padding:2px 4px;'>Credits</th></tr>"
+    +"<div style='overflow-x:auto;'><table class='zb-table' style='width:100%;font-size:13px;color:#e2e8f0;margin-top:8px;'>"
+    +"<tr class='zb-head'><th style='text-align:left;padding:2px 4px;'>Client / Policy</th><th style='text-align:right;padding:2px 4px;'>Premium</th><th style='text-align:right;padding:2px 4px;'>Rate</th><th style='text-align:right;padding:2px 4px;'>Base Comm</th><th style='text-align:right;padding:2px 4px;'>Credits</th></tr>"
     +rows
-    +"<tr style='border-top:1px solid #334155;font-weight:800;color:#f1f5f9;'><td style='padding:4px;'>TOTAL</td><td style='text-align:right;padding:4px;'>"+$f(tAP)+"</td><td></td><td style='text-align:right;padding:4px;color:#34d399;'>"+$f(tComm)+"</td><td style='text-align:right;padding:4px;color:#60a5fa;'>"+$c(tCred)+"</td></tr>"
+    +"<tr class='zb-tot' style='font-weight:800;color:#f1f5f9;'><td style='padding:4px;'>TOTAL</td><td style='text-align:right;padding:4px;'>"+$f(tAP)+"</td><td></td><td style='text-align:right;padding:4px;color:#34d399;'>"+$f(tComm)+"</td><td style='text-align:right;padding:4px;color:#60a5fa;'>"+$c(tCred)+"</td></tr>"
     +"</table></div>"
     +"<div style='font-size:12px;color:#cbd5e1;margin-top:4px;'>Base Comm = premium × rate. Care Secure Pro / ISEP premium is divided by 1.09 (GST) first. Bonus is on top, see Goal Progress.</div>"
     +"</details>";
