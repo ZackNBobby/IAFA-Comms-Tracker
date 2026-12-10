@@ -562,8 +562,10 @@ function renderTabs(){
   document.getElementById("tabBar").innerHTML=TABS.map(([k,v])=>`<button class="tab-btn${tab===k?" active":""}" onclick="setTab('${k}')">${v}</button>`).join("");
 }
 
+let _lastPageTab=null;
 function renderPage(){
   const el=document.getElementById("app");
+  const _sy=(_lastPageTab===tab)?window.scrollY:0;   // stay where you are when the page redraws
   if(tab==="log"){if(!document.getElementById("logShell"))el.innerHTML="<div id='logShell'></div>";renderLog();}
   else if(tab==="dashboard")el.innerHTML=renderDash();
   else if(tab==="history")el.innerHTML=renderHist();
@@ -573,6 +575,8 @@ function renderPage(){
   else if(tab==="pipeline")el.innerHTML=renderPipeline();
   else if(tab==="planner")el.innerHTML=renderPlanner();
   attachAll();
+  _lastPageTab=tab;
+  if(_sy)window.scrollTo(0,_sy);
 }
 
 // Re-draw the page but keep the cursor in the box you are typing in (so you can type 6000 in one go)
@@ -811,7 +815,7 @@ function buildCalPop(prefix=""){
 function buildPipCal(){
   const dateVal=pipForm.lastMeeting;
   const sd=dateVal?new Date(dateVal+"T00:00:00"):null;
-  const disp=sd?String(sd.getDate()).padStart(2,"0")+"/"+String(sd.getMonth()+1).padStart(2,"0")+"/"+sd.getFullYear():"";
+  const disp=sd?String(sd.getDate()).padStart(2,"0")+"/"+String(sd.getMonth()+1).padStart(2,"0")+"/"+sd.getFullYear():(pipForm.dateRaw||"");
   return "<div class='cal-wrap' id='pipCalWrap'>"
   +"<div class='cal-row'>"
   +"<input class='inp' id='pipDateInp' type='text' placeholder='dd/mm/yyyy' value='"+esc(disp)+"' oninput='pipMeetingInput(this.value)' onblur='pipMeetingBlur(this.value)' style='flex:1;' autocomplete='off' autocorrect='off' autocapitalize='none' inputmode='numeric'/>"
@@ -2432,9 +2436,15 @@ window.setPipFilter=f=>{pipFilter=f;renderPage();};
 window.setPipPolTerm=(i,v)=>{pipForm.pols[i].term=v;renderPage();};
 window.setPipPolUpgrade=(i,v)=>{pipForm.pols[i].isUpgrade=v;renderPage();};
 window.setPipPolPrem=(i,v)=>{if(pipForm.pols[i].estPremium===v)return;pipForm.pols[i].estPremium=v;renderPageKeepFocus();};   // same value (e.g. just typed a ".") = nothing to redraw
-window.setPipStage=s=>{pipForm.stage=s;renderPage()};
+window.setPipStage=s=>{
+  pipForm.stage=s;
+  // Change the look of the Hot / Warm / ... buttons in place — nothing else on the page is redrawn
+  const btns=document.querySelectorAll("button[data-pipstage]");
+  if(!btns.length){renderPage();return;}
+  btns.forEach(b=>{const k=b.dataset.pipstage,st=PIPE_STAGES[k],on=k===s;b.style.borderColor=on?st.color:"#334155";b.style.background=on?st.bg:"transparent";b.style.color=on?st.color:"#64748b";});
+};
 window.setPipFormStr=(k,v)=>{pipForm[k]=v;};
-window.setPipTargetQ=v=>{pipForm.targetQ=v;renderPage();};
+window.setPipTargetQ=v=>{pipForm.targetQ=v;};   // the box already shows the choice — no redraw needed
 window.pipToggleCal=()=>{pipCalOpen=!pipCalOpen;if(pipCalOpen){const d=pipForm.lastMeeting?new Date(pipForm.lastMeeting+"T00:00:00"):new Date();pipCalY=d.getFullYear();pipCalM=d.getMonth();}renderPage();};
 window.pipNavM=d=>{pipCalM+=d;if(pipCalM<0){pipCalM=11;pipCalY--;}else if(pipCalM>11){pipCalM=0;pipCalY++;}renderPage();};
 window.pipJumpY=y=>{pipCalY=y;renderPage();};
@@ -2448,9 +2458,10 @@ window.pipMeetingInput=v=>{
   if(digits.length>2)fmt=digits.slice(0,2)+"/"+digits.slice(2);
   if(digits.length>4)fmt=digits.slice(0,2)+"/"+digits.slice(2,4)+"/"+digits.slice(4);
   el.value=fmt;
+  pipForm.dateRaw=fmt;   // remember half-typed dates so nothing else wipes them
 };
 window.pipMeetingBlur=v=>{
-  if(!v.trim()){pipForm.lastMeeting="";renderPage();return;}
+  if(!v.trim()){pipForm.lastMeeting="";pipForm.dateRaw="";renderPage();return;}
   const m=v.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
   if(m){pipForm.lastMeeting=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");renderPage();}
 };
@@ -2467,6 +2478,22 @@ window.setPipClosePolUpgrade=(i,v)=>{pipClosePols[i]={...pipClosePols[i]||{},isU
 window.deletePipeline=fid=>{if(confirm("Remove this pipeline case?"))delPipelineDB(fid);};
 
 function getPipPolicies(c){return(c.policies&&c.policies.length)?c.policies:[{product:c.product||"",term:c.term||"",estPremium:c.estPremium||""}];}
+// If every open case closes: what each quarter's bonus (tier % + Easy Bonus) would become, vs what it is now.
+// Cases with no target quarter count towards the quarter you are viewing (activeQ).
+function pipBonusProjection(){
+  const yrSales=sales.filter(s=>s.date.startsWith(String(selYear)));
+  const out={extra:0,byQ:{}};
+  Object.keys(QS).forEach(q=>{
+    const cs=pipelineCases.filter(c=>(c.targetQ||activeQ)===q);
+    const pc=cs.reduce((a,c)=>a+pipCaseEst(c).credit,0),pm=cs.reduce((a,c)=>a+pipCaseEst(c).comm,0);
+    const cur=getQD(yrSales,q,[]);
+    const bm=cur.bm+pm,tc=cur.tc+pc,tier=getTier(tc);
+    const eb=bm>=3000?bm*0.25:0,qb=bm*tier.bonus/100;
+    out.byQ[q]={cases:cs.length,pc,pm,cur,tcNow:cur.tc,tcProj:tc,bmNow:cur.bm,bmProj:bm,tierNow:cur.tier,tierProj:tier,bonusNow:cur.tb,bonusProj:eb+qb};
+    out.extra+=(eb+qb)-cur.tb;
+  });
+  return out;
+}
 function pipCaseEst(c){const ps=getPipPolicies(c);return ps.reduce((a,p)=>{const e=pipEstimate(p.product,p.term,p.estPremium);const rC=(p.riders||[]).reduce((s,r)=>{const rd=getRiderRate(r.name,r.riderTerm);const rp=parseFloat(r.premium)||0;return{comm:s.comm+(rd&&rp?rp*rd.y/100:0),credit:s.credit+(rd&&rp?rp*rd.c:0)};},{comm:0,credit:0});return{comm:a.comm+e.comm+rC.comm,credit:a.credit+e.credit+rC.credit,ap:a.ap+(parseFloat(p.estPremium)||0)};},{comm:0,credit:0,ap:0});}
 
 // ── QUARTER PLANNER (Invest Flex VS1 what-if) ──
@@ -2630,7 +2657,8 @@ function renderPipeline(){
   const{grand:incomeGrand}=getYearTotals(selYear,true);   // GI does not count towards MDRT
   const fwdYrTotal=fwdSales.map(s=>({...s,...liveFWDComm(s)})).filter(s=>s.date.startsWith(String(selYear))).reduce((a,s)=>a+s.commission,0);
   const currentGrand=incomeGrand+fwdYrTotal;
-  const projGrand=currentGrand+totalPipeComm;
+  const pb=pipBonusProjection();   // bonus you would earn on top if every open case closes
+  const projGrand=currentGrand+totalPipeComm+pb.extra;
 
   // Trailblazer projection
   const trailComm=sales.filter(s=>s.date.startsWith(String(selYear))).reduce((a,s)=>a+s.totalComm,0);
@@ -2662,8 +2690,26 @@ function renderPipeline(){
   +"<div style='background:rgba(0,0,0,0.35);border-radius:6px;height:10px;overflow:hidden;position:relative;'>"
   +"<div style='position:absolute;left:0;top:0;height:100%;background:rgba(16,185,129,0.2);border-radius:6px;width:"+Math.min(100,((trailComm+trailPipe)/TRAIL_T1*100))+"%;'></div>"
   +"<div style='position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#059669,#10b981);border-radius:6px;width:"+Math.min(100,(trailComm/TRAIL_T1*100))+"%;'></div>"
-  +"</div></div>"
-  +"</div>";
+  +"</div></div>";
+  {
+    const b=pb.byQ[activeQ],TOP=TIERS[TIERS.length-1].min;
+    const tickHtml=TIERS.filter(t=>t.min>0).map(t=>"<div style='position:absolute;top:0;bottom:0;left:"+(t.min/TOP*100)+"%;width:1px;background:rgba(255,255,255,0.28);'></div>").join("");
+    const nPipe=b.cases;
+    html+="<div style='margin-top:14px;padding-top:12px;border-top:1px solid #1e293b;'>"
+    +"<div style='font-size:11px;color:#94a3b8;margin-bottom:4px;'>📊 "+activeQ+" Bonus Tier <span style='color:#a78bfa;font-weight:700;'>"+b.tierNow.bonus+"%</span> → <span style='color:#34d399;font-weight:700;'>"+b.tierProj.bonus+"%</span> <span style='color:#475569;'>· "+$c(b.tcNow)+" → "+$c(b.tcProj)+" credits</span></div>"
+    +"<div style='background:rgba(0,0,0,0.35);border-radius:6px;height:10px;overflow:hidden;position:relative;margin-bottom:12px;'>"
+    +"<div style='position:absolute;left:0;top:0;height:100%;background:rgba(167,139,250,0.3);border-radius:6px;width:"+Math.min(100,b.tcProj/TOP*100)+"%;'></div>"
+    +"<div style='position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#7c3aed,#a78bfa);border-radius:6px;width:"+Math.min(100,b.tcNow/TOP*100)+"%;'></div>"
+    +tickHtml+"</div>"
+    +"<div style='font-size:11px;color:#94a3b8;margin-bottom:4px;'>🎉 "+activeQ+" Easy Bonus <span style='color:#f59e0b;font-weight:700;'>"+$f(b.bmNow)+"</span> → <span style='color:#34d399;font-weight:700;'>"+$f(b.bmProj)+"</span> <span style='color:#475569;'>/ $3,000"+(b.bmProj>=3000?" ✅ unlocked":"")+"</span></div>"
+    +"<div style='background:rgba(0,0,0,0.35);border-radius:6px;height:10px;overflow:hidden;position:relative;'>"
+    +"<div style='position:absolute;left:0;top:0;height:100%;background:rgba(245,158,11,0.25);border-radius:6px;width:"+Math.min(100,b.bmProj/3000*100)+"%;'></div>"
+    +"<div style='position:absolute;left:0;top:0;height:100%;background:linear-gradient(90deg,#d97706,#f59e0b);border-radius:6px;width:"+Math.min(100,b.bmNow/3000*100)+"%;'></div>"
+    +"</div>"
+    +"<div style='font-size:10px;color:#475569;margin-top:8px;'>"+activeQ+" bonus "+$f(b.bonusNow)+" now → <strong style='color:#fbbf24;'>"+$f(b.bonusProj)+"</strong> if all "+nPipe+" open case"+(nPipe===1?"":"s")+" close. Cases with no Target Quarter count towards "+activeQ+".</div>"
+    +"</div>";
+  }
+  html+="</div>";
 
   // ── Summary cards ──
   html+="<div style='display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;'>"
@@ -2678,8 +2724,8 @@ function renderPipeline(){
   +"</div>"
   +"<div style='background:#1e293b;border-radius:12px;padding:12px;border:1px solid #334155;text-align:center;'>"
   +"<div style='font-size:10px;color:#64748b;text-transform:uppercase;'>Est. Commission</div>"
-  +"<div style='font-size:20px;font-weight:900;color:#34d399;margin-top:4px;'>"+$f(totalPipeComm)+"</div>"
-  +"<div style='font-size:10px;color:#475569;margin-top:2px;'>if all close</div>"
+  +"<div style='font-size:20px;font-weight:900;color:#34d399;margin-top:4px;'>"+$f(totalPipeComm+pb.extra)+"</div>"
+  +"<div style='font-size:10px;color:#475569;margin-top:2px;'>if all close · incl. <span style='color:#a78bfa;font-weight:700;'>"+$f(pb.extra)+"</span> bonus</div>"
   +"</div></div>";
 
   // ── Add new case form (always visible) ──
@@ -2950,7 +2996,7 @@ function buildPipForm(){
   +"<div style='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 10px;'>"
   +"<div><label style='font-size:11px;color:#94a3b8;'>Stage</label>"
   +"<div style='display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;'>"
-  +Object.entries(PIPE_STAGES).map(([k,s])=>"<button onclick='setPipStage(\""+k+"\")' style='padding:4px 10px;border-radius:14px;border:1px solid "+(pipForm.stage===k?s.color:"#334155")+";background:"+(pipForm.stage===k?s.bg:"transparent")+";color:"+(pipForm.stage===k?s.color:"#64748b")+";font-size:11px;font-weight:600;cursor:pointer;'>"+s.label+"</button>").join("")
+  +Object.entries(PIPE_STAGES).map(([k,s])=>"<button data-pipstage='"+k+"' onclick='setPipStage(\""+k+"\")' style='padding:4px 10px;border-radius:14px;border:1px solid "+(pipForm.stage===k?s.color:"#334155")+";background:"+(pipForm.stage===k?s.bg:"transparent")+";color:"+(pipForm.stage===k?s.color:"#64748b")+";font-size:11px;font-weight:600;cursor:pointer;'>"+s.label+"</button>").join("")
   +"</div></div>"
   +"<div><label style='font-size:11px;color:#94a3b8;'>Target Quarter</label>"
   +"<select class='inp' onchange='setPipTargetQ(this.value)' style='width:100%;margin-top:4px;'>"
