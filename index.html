@@ -45,6 +45,8 @@ button,input,select{font-family:inherit;}
 .meet-lbl{font-size:14px;font-weight:700;color:#f1f5f9;margin-bottom:6px;}
 .meet-row{display:flex;gap:8px;flex-wrap:wrap;}
 .meet-b{min-width:46px;padding:9px 12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;}
+.meet-other{width:70px;padding:9px 8px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fbbf24;font-size:16px;font-weight:800;text-align:center;font-family:inherit;}
+.meet-other::placeholder{color:#cbd5e1;font-weight:600;}
 .meet-b.wide{flex:1;font-size:14px;}
 .meet-b.on{background:linear-gradient(135deg,#c2410c,#f97316);border-color:#fbbf24;color:#fff;box-shadow:0 0 12px rgba(249,115,22,0.45);}
 .pip-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px;}
@@ -2243,6 +2245,12 @@ let fMeet=0,fPaid=true,fPayDate="";
 window.setFMeet=n=>{
   fMeet=(fMeet===n?0:n);
   document.querySelectorAll("[data-meet]").forEach(b=>b.classList.toggle("on",+b.dataset.meet===fMeet));
+  const o=document.getElementById("fMeetOther");if(o)o.value="";
+};
+window.setFMeetOther=v=>{
+  const n=Math.max(0,Math.min(99,parseInt(v)||0));
+  fMeet=n;
+  document.querySelectorAll("[data-meet]").forEach(b=>b.classList.toggle("on",+b.dataset.meet===fMeet));
 };
 window.setFPaid=v=>{
   fPaid=v;
@@ -2253,7 +2261,8 @@ window.setFPayDate=v=>{fPayDate=v;};
 function buildMeetPaidBox(){
   return "<div class='meet-box'>"
   +"<div class='meet-lbl'>🤝 How many meetings did this close take?</div>"
-  +"<div class='meet-row'>"+[1,2,3,4,5].map(n=>"<button type='button' class='meet-b"+(fMeet===n?" on":"")+"' data-meet='"+n+"' onclick='setFMeet("+n+")'>"+n+"</button>").join("")+"</div>"
+  +"<div class='meet-row'>"+[1,2,3,4,5].map(n=>"<button type='button' class='meet-b"+(fMeet===n?" on":"")+"' data-meet='"+n+"' onclick='setFMeet("+n+")'>"+n+"</button>").join("")
+  +"<input id='fMeetOther' type='number' min='1' max='99' placeholder='6+' value='"+(fMeet>5?fMeet:"")+"' oninput='setFMeetOther(this.value)' class='meet-other' title='More than 5? Type the number'/></div>"
   +"<div class='meet-lbl' style='margin-top:12px;'>💳 First premium</div>"
   +"<div class='meet-row'>"
   +"<button type='button' class='meet-b wide"+(fPaid?" on":"")+"' data-paid='1' onclick='setFPaid(true)'>✅ Collected</button>"
@@ -2285,6 +2294,7 @@ window.openSaleEdit=fid=>{
 window.closeSaleEdit=()=>{saleEdit=null;renderPage();};
 window.seSet=(k,v)=>{if(saleEdit)saleEdit[k]=v;};
 window.seMeet=n=>{saleEdit.meetings=(saleEdit.meetings===n?0:n);renderPage();};
+window.seMeetOther=v=>{saleEdit.meetings=Math.max(0,Math.min(99,parseInt(v)||0));};
 window.sePaid=v=>{saleEdit.paid=v;renderPage();};
 window.sePolAp=(i,v)=>{saleEdit.pols[i].ap=v;};
 window.sePolTerm=(i,v)=>{saleEdit.pols[i].term=v;};
@@ -2321,7 +2331,8 @@ function buildSaleEditPanel(s){
   +"<div style='flex:2;min-width:160px;'><div style='"+lab+"'>👤 Client name</div><input type='text' value=\""+esc(e.client)+"\" oninput='seSet(\"client\",this.value)' style='width:100%;box-sizing:border-box;"+inp+"'/></div>"
   +"<div style='flex:1;min-width:140px;'><div style='"+lab+"'>📅 Date</div><input type='date' value='"+e.date+"' oninput='seSet(\"date\",this.value)' style='width:100%;box-sizing:border-box;"+inp+"'/></div>"
   +"</div>"
-  +"<div style='"+lab+"'>🤝 Meetings to close</div><div class='meet-row'>"+[1,2,3,4,5].map(n=>"<button type='button' class='meet-b"+(e.meetings===n?" on":"")+"' onclick='seMeet("+n+")'>"+n+"</button>").join("")+"</div>"
+  +"<div style='"+lab+"'>🤝 Meetings to close</div><div class='meet-row'>"+[1,2,3,4,5].map(n=>"<button type='button' class='meet-b"+(e.meetings===n?" on":"")+"' onclick='seMeet("+n+")'>"+n+"</button>").join("")
+  +"<input type='number' min='1' max='99' placeholder='6+' value='"+(e.meetings>5?e.meetings:"")+"' oninput='seMeetOther(this.value)' class='meet-other' title='More than 5? Type the number'/></div>"
   +"<div style='"+lab+"'>💳 First premium</div><div class='meet-row'>"
   +"<button type='button' class='meet-b wide"+(e.paid?" on":"")+"' onclick='sePaid(true)'>✅ Collected</button>"
   +"<button type='button' class='meet-b wide"+(!e.paid?" on":"")+"' onclick='sePaid(false)'>⏳ Not collected yet</button></div>"
