@@ -41,6 +41,12 @@ button,input,select{font-family:inherit;}
 @keyframes aliveFloat{0%,100%{transform:translateY(2px) scale(1);}50%{transform:translateY(-3px) scale(1.02);}}
 @keyframes aliveGlow{0%,100%{box-shadow:0 0 0 0 rgba(var(--glow,52,211,153),0.5),0 4px 14px rgba(var(--glow,52,211,153),0.2);}50%{box-shadow:0 0 0 9px rgba(var(--glow,52,211,153),0),0 4px 22px rgba(var(--glow,52,211,153),0.45);}}
 @media(prefers-reduced-motion:reduce){.btn-alive,.btn-alive .alive-txt,.btn-alive::after{animation:none;}}
+.meet-box{background:rgba(251,191,36,0.07);border:1px solid rgba(251,191,36,0.35);border-radius:12px;padding:10px 12px;margin:12px 0;}
+.meet-lbl{font-size:14px;font-weight:700;color:#f1f5f9;margin-bottom:6px;}
+.meet-row{display:flex;gap:8px;flex-wrap:wrap;}
+.meet-b{min-width:46px;padding:9px 12px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#e2e8f0;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;}
+.meet-b.wide{flex:1;font-size:14px;}
+.meet-b.on{background:linear-gradient(135deg,#c2410c,#f97316);border-color:#fbbf24;color:#fff;box-shadow:0 0 12px rgba(249,115,22,0.45);}
 .pip-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px;}
 .pip-cell{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:10px 6px;text-align:center;}
 .pip-cell-total{background:linear-gradient(135deg,rgba(120,80,0,0.45),rgba(30,41,59,0.9));border-color:rgba(251,191,36,0.5);}
@@ -486,6 +492,8 @@ let sales=[],fwdSales=[],singlifeSales=[],giSales=[],tab="log",activeQ=(()=>{con
 let incomeTimelineExpanded=false,dashSubTab="active",chartExpanded=false,logSubTab="life",thirdPartyTab="fwd",apEditing={};
 let pipelineCases=[],pipFilter="all",closingPid=null,followPid=null,pipSaving=false;
 let pipNoteDraft={};   // notes being typed — kept so a background refresh never wipes them
+window.pipMeet=async(fid,d)=>{const c=pipelineCases.find(x=>x.fid===fid);if(!c)return;await updatePipelineDB(fid,{meetings:Math.max(0,(parseInt(c.meetings)||0)+d)});};
+window.setPipCloseUnpaid=(pi,v)=>{pipClosePols[pi]=pipClosePols[pi]||{};pipClosePols[pi].unpaid=v;};
 window.pipNoteInput=(fid,el)=>{pipNoteDraft[fid]=el.value;el.rows=Math.min(4,Math.max(1,Math.ceil(el.value.length/45)));};
 window.pipNoteSave=async(fid,v)=>{
   const c=pipelineCases.find(x=>x.fid===fid);
@@ -557,6 +565,7 @@ window.ysSave=async()=>{
 
 
 let giForm={date:todayStr(),client:"",product:"",category:"gi",policyStartDate:"",premium:""};
+let salesAll=[],pendingSales=[];
 let pols=[newPol()],fDate=todayStr(),fClient="";
 let calOpen=false,calY=new Date().getFullYear(),calM=new Date().getMonth();
 let srch={};
@@ -574,7 +583,7 @@ function newRider(){return{id:uid(),name:"",riderTerm:"",premium:""};}
 let unsubSales=null,unsubFWD=null,unsubSinglife=null,unsubGI=null;
 function startListeners(){
   if(unsubSales)return;
-  unsubSales=onSnapshot(collection(db,COLL),snap=>{sales=[];snap.forEach(d=>sales.push({...d.data(),fid:d.id}));sales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
+  unsubSales=onSnapshot(collection(db,COLL),snap=>{salesAll=[];snap.forEach(d=>salesAll.push({...d.data(),fid:d.id}));salesAll.sort((a,b)=>a.date<b.date?1:-1);sales=salesAll.filter(isPaidSale);pendingSales=salesAll.filter(s=>!isPaidSale(s));renderAll();});
   unsubFWD=onSnapshot(collection(db,COLL_FWD),snap=>{fwdSales=[];snap.forEach(d=>fwdSales.push({...d.data(),fid:d.id}));fwdSales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
   unsubSinglife=onSnapshot(collection(db,COLL_SINGLIFE),snap=>{singlifeSales=[];snap.forEach(d=>singlifeSales.push({...d.data(),fid:d.id}));singlifeSales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
   unsubGI=onSnapshot(collection(db,COLL_GI),snap=>{giSales=[];snap.forEach(d=>giSales.push({...d.data(),fid:d.id}));giSales.sort((a,b)=>a.date<b.date?1:-1);renderAll();});
@@ -724,6 +733,7 @@ function buildLog(){
     +(_nextTier?"<div style='font-size:11px;color:#f59e0b;margin-top:7px;'>⚡ "+$c(_nextTier.min-_afterCred)+" more credits to "+_nextTier.bonus+"% tier</div>":"<div style='font-size:11px;color:#34d399;margin-top:7px;'>✅ Top tier — 40% bonus unlocked</div>"))
   +"</div>"
   +"</div>":"")
+  +buildMeetPaidBox()
   +"<div class='val-err' id='valErr'>⚠️ Please fill in all required fields highlighted in red.</div>"
   +"<button class='btn-pri btn-alive' onclick='doAddSale()'><span class='alive-txt'>💰 Close Deal!</span></button>"
   +"</div>";
@@ -1756,6 +1766,7 @@ function renderDash(){
   +"<div class='pay-card' style='margin-bottom:0;padding:12px;'><div style='font-size:11px;color:#b0c4d4;'>🚀 Bonus Payable in "+QS[activeQ].payout+"</div><div style='font-size:22px;font-weight:900;color:#fbbf24;margin-top:4px;'>"+$f(qd.tb)+"</div><div style='font-size:11px;color:#8099b0;margin-top:2px;'>Qtr "+$f(qd.qb)+" + Easy "+$f(qd.eb)+"</div></div>"
   +"<div style='background:linear-gradient(135deg,#1a103c,#1e1250,#231558);border-radius:12px;padding:12px;border:1px solid #7c3aed;box-shadow:0 0 18px rgba(124,58,237,0.15);text-align:center;'><div style='font-size:11px;color:#c4b5fd;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:3px;'>⚡ Qtr Total Earned</div><div style='font-size:22px;font-weight:900;color:#a78bfa;margin-top:4px;'>"+$f(qd.tm+fwdQTotal+qd.tb)+"</div><div style='font-size:11px;color:#8099b0;margin-top:2px;'>Inc + FWD + Bonuses</div></div>"
   +"</div>"
+  +buildMeetStats(ys)
   // Easy Bonus progress + Credit Tier progress
   +"<div class='card'><div style='font-size:13px;font-weight:700;color:#f59e0b;margin-bottom:8px;'>🎉 Easy Bonus Progress</div><div class='prog-wrap'><div class='prog-bar pb-candy' style='width:"+Math.min(100,(qd.bm/3000)*100)+"%'></div></div><div style='font-size:13px;color:#b0c4d4;margin-top:6px;'>"+$f(qd.bm)+" / $3,000.00 "+(qd.bm>=3000?"✅ Unlocked!":"· "+$f(3000-qd.bm)+" more to unlock")+"</div></div>"
   +"<div class='card' style='margin-bottom:16px;'>"
@@ -1808,6 +1819,8 @@ function renderHist(){
   +"<div style='background:#1e293b;border-radius:10px;padding:6px 10px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Commission</div><div style='font-size:17px;font-weight:800;color:#34d399;margin-top:2px;'>"+$f(totalComm)+"</div></div>"
   +"<div style='background:#1e293b;border-radius:10px;padding:6px 10px;border:1px solid #334155;text-align:center;'><div style='font-size:10px;color:#64748b;'>Total Credits</div><div style='font-size:17px;font-weight:800;color:#60a5fa;margin-top:2px;'>"+$c(totalCred)+"</div></div>"
   +"</div>";
+
+  html+=buildPendingPanel();
 
   if(yrSales.length===0){
     return html+"<div style='text-align:center;color:#64748b;padding:40px;background:#1e293b;border-radius:12px;border:1px solid #334155;'>No sales logged for "+selYear+".</div>";
@@ -1876,14 +1889,16 @@ function renderHist(){
         +"<div style='flex:1;min-width:0;'>"
         +"<span style='font-weight:700;font-size:13px;color:#e2e8f0;'>👤 "+esc(s.clientName)+"</span>"
         +"<span style='font-size:11px;color:#64748b;margin-left:8px;'>📅 "+dt+"</span>"
-        +"<span style='font-size:11px;color:#475569;margin-left:6px;'>· "+s.policies.length+" polic"+(s.policies.length!==1?"ies":"y")+"</span>"
+        +"<span style='font-size:11px;color:#475569;margin-left:6px;'>· "+s.policies.length+" polic"+(s.policies.length!==1?"ies":"y")+"</span>"+(s.meetings?"<span style='font-size:11px;color:#fbbf24;margin-left:6px;'>🤝 "+s.meetings+" mtg</span>":"")
         +"</div>"
         +"<div style='text-align:right;flex-shrink:0;'>"
         +"<div style='font-size:14px;font-weight:800;color:#34d399;' title='Total commission'>"+$f(s.totalComm)+"</div>"
         +"</div>"
+        +"<button class='btn-sm' title='Edit this sale' style='padding:4px 9px;font-size:13px;' onclick='openSaleEdit(\""+s.fid+"\")'>✏️ Edit</button>"
         +"<button class='btn-del' onclick='doDelSale(\""+s.fid+"\")'>✕</button>"
         +"</div>"
         +polRows
+        +(saleEdit&&saleEdit.fid===s.fid?buildSaleEditPanel(s):"")
         +"</div>";
       });
       html+="</div></div>";
@@ -2221,6 +2236,159 @@ window.remRider=(pid,rid)=>{pols=pols.map(p=>p.id===pid?{...p,riders:p.riders.fi
 window.updRiderName=(pid,rid,val)=>{pols=pols.map(p=>p.id===pid?{...p,riders:p.riders.map(r=>r.id===rid?{...r,name:val,riderTerm:""}:r)}:p);renderLog();attachAll();};
 window.updRiderTerm=(pid,rid,val)=>{pols=pols.map(p=>p.id===pid?{...p,riders:p.riders.map(r=>r.id===rid?{...r,riderTerm:val}:r)}:p);renderLog();attachAll();};
 
+// ═══════════ Meetings per close · edit sale · premium-not-collected ═══════════
+// A sale with paid:false (submitted, premium not collected yet) is NOT counted anywhere until it is marked paid.
+function isPaidSale(s){return s.paid!==false;}
+let fMeet=0,fPaid=true,fPayDate="";
+window.setFMeet=n=>{
+  fMeet=(fMeet===n?0:n);
+  document.querySelectorAll("[data-meet]").forEach(b=>b.classList.toggle("on",+b.dataset.meet===fMeet));
+};
+window.setFPaid=v=>{
+  fPaid=v;
+  document.querySelectorAll("[data-paid]").forEach(b=>b.classList.toggle("on",(b.dataset.paid==="1")===v));
+  const r=document.getElementById("fPayRow");if(r)r.style.display=v?"none":"flex";
+};
+window.setFPayDate=v=>{fPayDate=v;};
+function buildMeetPaidBox(){
+  return "<div class='meet-box'>"
+  +"<div class='meet-lbl'>🤝 How many meetings did this close take?</div>"
+  +"<div class='meet-row'>"+[1,2,3,4,5].map(n=>"<button type='button' class='meet-b"+(fMeet===n?" on":"")+"' data-meet='"+n+"' onclick='setFMeet("+n+")'>"+n+"</button>").join("")+"</div>"
+  +"<div class='meet-lbl' style='margin-top:12px;'>💳 First premium</div>"
+  +"<div class='meet-row'>"
+  +"<button type='button' class='meet-b wide"+(fPaid?" on":"")+"' data-paid='1' onclick='setFPaid(true)'>✅ Collected</button>"
+  +"<button type='button' class='meet-b wide"+(!fPaid?" on":"")+"' data-paid='0' onclick='setFPaid(false)'>⏳ Not collected yet</button></div>"
+  +"<div id='fPayRow' style='display:"+(fPaid?"none":"flex")+";align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap;'>"
+  +"<span style='font-size:13px;color:#e2e8f0;'>Client will pay on:</span>"
+  +"<input type='date' value='"+fPayDate+"' oninput='setFPayDate(this.value)' style='padding:7px 10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f1f5f9;font-size:14px;font-family:inherit;'/>"
+  +"<span style='width:100%;font-size:12px;color:#fbbf24;'>Not counted as a close (no commission, credits or MDRT) until you mark it paid in All Sales.</span></div>"
+  +"</div>";
+}
+
+// ── Mark paid / edit ──
+let saleEdit=null;
+function salePolRecalc(p,newAP,newTerm){
+  const def=PROD[p.product],t=def&&def.terms&&(def.terms.find(x=>x.l===newTerm)||def.terms.find(x=>x.l===p.term));
+  if(!t)return{...p,annualPremium:newAP};
+  const isISEP=p.product==="Enhanced IncomeShield / IncomeShield Standard (ISEP)";
+  const base=(p.product==="Care Secure Pro"||isISEP)?newAP/1.09:newAP;
+  const rate=(isISEP&&p.commPct===5)?5:t.y;
+  const rC=(p.riders||[]).reduce((a,r)=>a+(r.comm||0),0),rCr=(p.riders||[]).reduce((a,r)=>a+(r.credit||0),0);
+  const bc=base*rate/100,bcr=base*t.c;
+  return{...p,term:t.l,annualPremium:newAP,commPct:rate,baseComm:bc,baseCred:bcr,totalComm:bc+rC,totalCredit:bcr+rCr};
+}
+window.openSaleEdit=fid=>{
+  const s=salesAll.find(x=>x.fid===fid);if(!s)return;
+  saleEdit={fid,client:s.clientName||"",date:s.date,meetings:parseInt(s.meetings)||0,paid:isPaidSale(s),payDate:s.payDate||"",pols:s.policies.map(p=>({ap:String(p.annualPremium),term:p.term}))};
+  renderPage();
+};
+window.closeSaleEdit=()=>{saleEdit=null;renderPage();};
+window.seSet=(k,v)=>{if(saleEdit)saleEdit[k]=v;};
+window.seMeet=n=>{saleEdit.meetings=(saleEdit.meetings===n?0:n);renderPage();};
+window.sePaid=v=>{saleEdit.paid=v;renderPage();};
+window.sePolAp=(i,v)=>{saleEdit.pols[i].ap=v;};
+window.sePolTerm=(i,v)=>{saleEdit.pols[i].term=v;};
+window.saveSaleEdit=async()=>{
+  const e=saleEdit;if(!e)return;
+  const s=salesAll.find(x=>x.fid===e.fid);if(!s)return;
+  if(!e.client.trim()){alert("Please enter the client name.");return;}
+  if(!e.date){alert("Please pick a date.");return;}
+  for(const p of e.pols){if(!(parseFloat(p.ap)>0)){alert("Please enter a valid premium for every policy.");return;}}
+  const pols=s.policies.map((p,i)=>salePolRecalc(p,parseFloat(e.pols[i].ap),e.pols[i].term));
+  const mo=new Date(e.date+"T00:00:00").getMonth();
+  const live=pols.filter(p=>!p.voided);
+  const upd={clientName:e.client.trim(),date:e.date,quarter:getQ(mo),month:mo,policies:pols,
+    totalComm:live.reduce((a,p)=>a+p.totalComm,0),baseComm:live.reduce((a,p)=>a+p.baseComm,0),totalCredit:live.reduce((a,p)=>a+p.totalCredit,0),
+    meetings:e.meetings||0,paid:e.paid,payDate:e.paid?"":(e.payDate||"")};
+  try{await updateDoc(doc(db,COLL,e.fid),upd);saleEdit=null;renderPage();}
+  catch(err){alert("Update error: "+err.message);}
+};
+window.markSalePaid=async fid=>{
+  const s=salesAll.find(x=>x.fid===fid);if(!s)return;
+  const today=todayStr();
+  if(!confirm("Premium collected for "+s.clientName+"?\n\nThis sale will count as a close from today ("+today+"). Commission, credits and MDRT will include it."))return;
+  const mo=new Date(today+"T00:00:00").getMonth();
+  try{await updateDoc(doc(db,COLL,fid),{paid:true,payDate:"",submitDate:s.submitDate||s.date,date:today,quarter:getQ(mo),month:mo});}
+  catch(err){alert("Update error: "+err.message);}
+};
+function buildSaleEditPanel(s){
+  const e=saleEdit;
+  const inp="padding:8px 10px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#f1f5f9;font-size:14px;font-family:inherit;";
+  const lab="font-size:12px;color:#e2e8f0;font-weight:700;margin:8px 0 4px;";
+  return "<div style='background:#0b1b33;border:1px solid #3b82f6;border-radius:10px;padding:10px 12px;margin-top:6px;'>"
+  +"<div style='font-size:14px;font-weight:800;color:#93c5fd;'>✏️ Edit this sale</div>"
+  +"<div style='display:flex;gap:10px;flex-wrap:wrap;'>"
+  +"<div style='flex:2;min-width:160px;'><div style='"+lab+"'>👤 Client name</div><input type='text' value=\""+esc(e.client)+"\" oninput='seSet(\"client\",this.value)' style='width:100%;box-sizing:border-box;"+inp+"'/></div>"
+  +"<div style='flex:1;min-width:140px;'><div style='"+lab+"'>📅 Date</div><input type='date' value='"+e.date+"' oninput='seSet(\"date\",this.value)' style='width:100%;box-sizing:border-box;"+inp+"'/></div>"
+  +"</div>"
+  +"<div style='"+lab+"'>🤝 Meetings to close</div><div class='meet-row'>"+[1,2,3,4,5].map(n=>"<button type='button' class='meet-b"+(e.meetings===n?" on":"")+"' onclick='seMeet("+n+")'>"+n+"</button>").join("")+"</div>"
+  +"<div style='"+lab+"'>💳 First premium</div><div class='meet-row'>"
+  +"<button type='button' class='meet-b wide"+(e.paid?" on":"")+"' onclick='sePaid(true)'>✅ Collected</button>"
+  +"<button type='button' class='meet-b wide"+(!e.paid?" on":"")+"' onclick='sePaid(false)'>⏳ Not collected yet</button></div>"
+  +(!e.paid?"<div style='margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;'><span style='font-size:13px;color:#e2e8f0;'>Client will pay on:</span><input type='date' value='"+e.payDate+"' oninput='seSet(\"payDate\",this.value)' style='"+inp+"'/></div>":"")
+  +"<div style='"+lab+"'>📋 Policies</div>"
+  +s.policies.map((p,i)=>{
+    const def=PROD[p.product];
+    const terms=def&&def.terms?"<select onchange='sePolTerm("+i+",this.value)' style='"+inp+"'>"+def.terms.map(t=>"<option value=\""+esc(t.l)+"\""+(t.l===e.pols[i].term?" selected":"")+">"+esc(t.l)+"</option>").join("")+"</select>":"<span style='color:#e2e8f0;'>"+esc(p.term)+"</span>";
+    return "<div style='display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:rgba(0,0,0,0.25);border-radius:8px;padding:6px 8px;margin-bottom:4px;'>"
+    +"<span style='flex:1;min-width:140px;font-size:13px;color:#e2e8f0;font-weight:600;'>"+esc(p.product)+"</span>"+terms
+    +"<span style='font-size:12px;color:#e2e8f0;'>Premium $</span><input type='number' step='0.01' value='"+e.pols[i].ap+"' oninput='sePolAp("+i+",this.value)' style='width:110px;"+inp+"'/></div>";
+  }).join("")
+  +"<div style='font-size:11px;color:#cbd5e1;margin:4px 0 8px;'>Commission and credits are recalculated automatically from the premium and term.</div>"
+  +"<div style='display:flex;gap:8px;'><button class='btn-sm' style='flex:1;padding:9px;font-size:14px;font-weight:700;background:rgba(15,80,72,0.9);border-color:rgba(52,211,153,0.7);' onclick='saveSaleEdit()'>💾 Save changes</button>"
+  +"<button class='btn-sm' style='padding:9px 16px;font-size:14px;' onclick='closeSaleEdit()'>Cancel</button></div>"
+  +"</div>";
+}
+
+// ── Awaiting-premium panel (All Sales) ──
+function buildPendingPanel(){
+  if(!pendingSales.length)return "";
+  const today=todayStr();
+  const tComm=pendingSales.reduce((a,s)=>a+(s.totalComm||0),0);
+  let h="<div style='background:linear-gradient(135deg,rgba(120,60,0,0.4),rgba(30,20,10,0.8));border:1px solid rgba(251,146,60,0.6);border-radius:12px;padding:10px 12px;margin-bottom:12px;'>"
+  +"<div style='display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;'><div style='font-size:15px;font-weight:800;color:#fdba74;'>⏳ Awaiting first premium ("+pendingSales.length+")</div>"
+  +"<div style='font-size:13px;color:#e2e8f0;'>Not counted yet · potential comm <b style='color:#fbbf24;'>"+$f(tComm)+"</b></div></div>";
+  pendingSales.forEach(s=>{
+    const over=s.payDate&&s.payDate<today;
+    const fmt=d=>new Date(d+"T00:00:00").toLocaleDateString("en-SG",{day:"2-digit",month:"short"});
+    h+="<div style='background:rgba(0,0,0,0.3);border-radius:10px;padding:8px 10px;margin-top:8px;'>"
+    +"<div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap;'>"
+    +"<div style='flex:1;min-width:150px;'><div style='font-size:15px;font-weight:700;color:#f1f5f9;'>👤 "+esc(s.clientName)+"</div>"
+    +"<div style='font-size:12px;color:#e2e8f0;'>Submitted "+fmt(s.date)+" · "+s.policies.length+" polic"+(s.policies.length===1?"y":"ies")+(s.meetings?" · 🤝 "+s.meetings+" mtg":"")+"</div>"
+    +"<div style='font-size:12px;font-weight:700;color:"+(over?"#fca5a5":"#fdba74")+";'>"+(s.payDate?(over?"⚠️ Was due ":"💳 Pays on ")+fmt(s.payDate):"💳 No pay date set")+"</div></div>"
+    +"<div style='text-align:right;'><div style='font-size:16px;font-weight:800;color:#fbbf24;'>"+$f(s.totalComm)+"</div><div style='font-size:11px;color:#e2e8f0;'>"+$c(s.totalCredit)+" credits</div></div>"
+    +"<button class='btn-sm' style='padding:8px 12px;font-size:13px;font-weight:700;background:rgba(15,80,72,0.9);border-color:rgba(52,211,153,0.7);' onclick='markSalePaid(\""+s.fid+"\")'>✅ Mark paid</button>"
+    +"<button class='btn-sm' style='padding:8px 10px;font-size:13px;' onclick='openSaleEdit(\""+s.fid+"\")'>✏️ Edit</button>"
+    +"<button class='btn-del' onclick='doDelSale(\""+s.fid+"\")'>✕</button></div>"
+    +(saleEdit&&saleEdit.fid===s.fid?buildSaleEditPanel(s):"")
+    +"</div>";
+  });
+  return h+"</div>";
+}
+
+// ── Meetings stats (Dashboard) ──
+function buildMeetStats(ys){
+  const seen={},ms=[];
+  ys.forEach(s=>{const m=parseInt(s.meetings)||0;if(m<1)return;const k=s.caseId||s.fid;if(seen[k])return;seen[k]=1;ms.push(m);});
+  const pend=pendingSales.length;
+  const pendLine=pend?"<div style='margin-top:8px;font-size:13px;color:#fdba74;'>⏳ "+pend+" sale"+(pend===1?"":"s")+" awaiting first premium — not counted yet (see All Sales)</div>":"";
+  let body;
+  if(!ms.length){
+    body="<div style='font-size:13px;color:#e2e8f0;'>Pick how many meetings each close took when you log a sale — your average and close rate will show here.</div>";
+  }else{
+    const n=ms.length,tot=ms.reduce((a,b)=>a+b,0),avg=tot/n,rate=n/tot*100;
+    const cnt=[1,2,3,4,5].map(k=>ms.filter(m=>k===5?m>=5:m===k).length),mx=Math.max(...cnt,1);
+    body="<div style='display:flex;gap:10px;flex-wrap:wrap;'>"
+    +"<div style='flex:1;min-width:130px;background:rgba(0,0,0,0.3);border-radius:10px;padding:10px;text-align:center;'><div style='font-size:12px;color:#e2e8f0;'>Avg meetings per close</div><div style='font-size:28px;font-weight:900;color:#fbbf24;'>"+avg.toFixed(1)+"</div></div>"
+    +"<div style='flex:1;min-width:130px;background:rgba(0,0,0,0.3);border-radius:10px;padding:10px;text-align:center;'><div style='font-size:12px;color:#e2e8f0;'>Close rate</div><div style='font-size:28px;font-weight:900;color:#34d399;'>"+rate.toFixed(0)+"%</div><div style='font-size:11px;color:#e2e8f0;'>1 close every ~"+avg.toFixed(1)+" meetings</div></div>"
+    +"</div>"
+    +"<div style='display:flex;align-items:flex-end;gap:8px;height:64px;margin-top:12px;'>"+cnt.map((c,i)=>"<div style='flex:1;text-align:center;'><div style='font-size:11px;color:#e2e8f0;'>"+c+"</div><div style='height:"+Math.max(3,c/mx*36)+"px;background:linear-gradient(180deg,#fbbf24,#d97706);border-radius:4px 4px 0 0;'></div><div style='font-size:11px;color:#cbd5e1;'>"+(i===4?"5+":i+1)+" mtg</div></div>").join("")+"</div>"
+    +"<div style='font-size:11px;color:#cbd5e1;margin-top:6px;'>Based on "+n+" close"+(n===1?"":"es")+" with a meeting count in "+selYear+" (premium collected only).</div>";
+  }
+  return "<div class='card'><div style='font-size:14px;font-weight:700;color:#fbbf24;margin-bottom:8px;'>🤝 Law of Averages — Meetings per Close</div>"+body+pendLine+"</div>";
+}
+// ═══════════ end meetings / edit / pending ═══════════
+
 window.doAddSale=async()=>{
   const ci=document.getElementById("clientInp");if(ci)fClient=ci.value.trim();
   let hasErr=false;
@@ -2244,10 +2412,13 @@ window.doAddSale=async()=>{
     return{product:b.product,term:b.term,annualPremium:ap,commPct:effRsave,baseComm,baseCred,riders,totalComm:baseComm+rC,totalCredit:baseCred+rCr};
   });
   const obj={date:fDate,clientName:fClient,policies:saved,totalComm:saved.reduce((a,p)=>a+p.totalComm,0),baseComm:saved.reduce((a,p)=>a+p.baseComm,0),totalCredit:saved.reduce((a,p)=>a+p.totalCredit,0),quarter:getQ(mo),month:mo};
+  if(fMeet>0)obj.meetings=fMeet;
+  if(!fPaid){obj.paid=false;obj.payDate=fPayDate||"";}
+  const wasPaid=fPaid;
   await addSaleDB(obj);
-  fClient="";pols=[newPol()];srch={};
-  launchCommFloat(obj.totalComm);
-  launchConfetti();
+  fClient="";pols=[newPol()];srch={};fMeet=0;fPaid=true;fPayDate="";
+  if(wasPaid){launchCommFloat(obj.totalComm);launchConfetti();}
+  else alert("Saved as ⏳ awaiting first premium.\n\nIt will count as a close once you mark it paid in All Sales.");
   tab="dashboard";renderAll();window.scrollTo(0,0);
   setTimeout(()=>{const cv=document.getElementById("confetti");if(cv)cv.style.display="none";},2100);
 };
@@ -2879,6 +3050,7 @@ function renderPipeline(){
           +"<div style='flex:1;background:rgba(0,0,0,0.3);border-radius:6px;padding:7px;text-align:center;'><div style='font-size:11px;color:#cbd5e1;'>Tier</div><div style='font-size:17px;font-weight:800;color:#a78bfa;'>"+clTier.bonus+"%</div></div>"
           +"</div>"
           +(nextT&&clEst.credit>0?"<div style='font-size:12px;color:#f59e0b;margin-bottom:6px;'>⚡ "+$c(nextT.min-(qCredNow+clEst.credit))+" to "+nextT.bonus+"% tier</div>":"")
+          +"<label style='display:flex;align-items:center;gap:8px;margin:6px 0;font-size:13px;color:#fdba74;font-weight:600;cursor:pointer;'><input type='checkbox' "+((pipClosePols[pi]||{}).unpaid?"checked ":"")+"onchange='setPipCloseUnpaid("+pi+",this.checked)' style='width:18px;height:18px;'/> ⏳ Premium not collected yet (don\\'t count as close)</label>"
           +(pipSaving
             ?"<button class='btn-sm' disabled style='width:100%;padding:8px;font-size:14px;opacity:0.6;cursor:not-allowed;'>⏳ Saving…</button>"
             :"<button class='btn-sm' style='width:100%;padding:8px;font-size:14px;font-weight:700;background:rgba(15,80,72,0.9);border-color:rgba(52,211,153,0.7);' onclick='confirmCloseOnePolicy(\""+c.fid+"\","+pi+")'>🏆 Close "+(cPols.length>1?"this policy":"& Log Sale!")+"</button>")
@@ -2935,6 +3107,10 @@ function renderPipeline(){
       +"</div>"
       // Policies list
       +cPols.filter(p=>p.product).map(p=>"<div style='font-size:14px;color:#e2e8f0;margin-top:3px;'>"+esc(p.product)+(p.term?" · "+esc(p.term):"")+"</div>").join("")
+      +"<div style='display:flex;align-items:center;gap:8px;margin-top:8px;'><span style='font-size:13px;color:#e2e8f0;font-weight:700;'>🤝 Meetings so far</span>"
+      +"<button class='btn-sm' style='padding:2px 11px;font-size:16px;font-weight:800;' onclick='pipMeet(\""+c.fid+"\",-1)'>−</button>"
+      +"<span style='font-size:17px;font-weight:900;color:#fbbf24;min-width:18px;text-align:center;'>"+(parseInt(c.meetings)||0)+"</span>"
+      +"<button class='btn-sm' style='padding:2px 11px;font-size:16px;font-weight:800;background:rgba(194,65,12,0.7);border-color:#fb923c;' onclick='pipMeet(\""+c.fid+"\",1)'>+1</button></div>"
       +"<textarea class='pip-note' rows='"+Math.min(4,Math.max(1,Math.ceil(((pipNoteDraft[c.fid]!==undefined?pipNoteDraft[c.fid]:(c.notes||"")).length)/45)))+"' placeholder='📝 Add a note…' oninput='pipNoteInput(\""+c.fid+"\",this)' onblur='pipNoteSave(\""+c.fid+"\",this.value)'>"+esc(pipNoteDraft[c.fid]!==undefined?pipNoteDraft[c.fid]:(c.notes||""))+"</textarea>"
       +"</div>"
       // Summary estimates (compact)
@@ -3108,7 +3284,9 @@ window.confirmCloseOnePolicy=async(fid,polIdx)=>{
   const polObj={product:pol.product,term:clTerm||"",annualPremium:ap,commPct:effRate,baseComm,baseCred,riders,totalComm:baseComm+rComm,totalCredit:baseCred+rCred};
   const mo=new Date().getMonth();
   const totalComm=baseComm+rComm;
-  const saleObj={date:todayStr(),clientName:c.clientName,policies:[polObj],totalComm,baseComm,totalCredit:baseCred+rCred,quarter:getQ(mo),month:mo};
+  const saleObj={date:todayStr(),clientName:c.clientName,policies:[polObj],totalComm,baseComm,totalCredit:baseCred+rCred,quarter:getQ(mo),month:mo,caseId:fid};
+  const _mt=parseInt(c.meetings)||0;if(_mt>0)saleObj.meetings=_mt;
+  const _unpaid=!!ov.unpaid;if(_unpaid){saleObj.paid=false;saleObj.payDate="";}
   await addSaleDB(saleObj);
   const remaining=allPols.filter((_,i)=>i!==polIdx);
   if(remaining.length===0){
@@ -3118,9 +3296,10 @@ window.confirmCloseOnePolicy=async(fid,polIdx)=>{
     await updatePipelineDB(fid,{policies:remaining});
   }
   pipSaving=false;pipClosePols={};
-  launchCommFloat(totalComm);
+  if(!_unpaid)launchCommFloat(totalComm);
+  else alert("Saved as ⏳ awaiting first premium.\n\nIt will count as a close once you mark it paid in All Sales.");
   if(remaining.length===0){
-    launchConfetti();
+    if(!_unpaid)launchConfetti();
     tab="dashboard";renderAll();window.scrollTo(0,0);
     setTimeout(()=>{const cv=document.getElementById("confetti");if(cv)cv.style.display="none";},2100);
   } else {
